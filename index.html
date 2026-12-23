@@ -3,12 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Real-Time Pictography Board</title>
+    <title>DrawFast — Real-Time Drawing Board</title>
     <style>
         :root {
-            --bg-color: #1e1e24;
-            --panel-bg: #2b2b36;
-            --text-color: #ffffff;
+            --bg-color: #16171f;
+            --panel-bg: #20222d;
+            --group-bg: #2a2d3c;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-color: #f3f4f8;
+            --muted-text: #9aa0b4;
+            --accent: #4c8dff;
+            --accent-hover: #3b7be8;
+            --danger: #ef4444;
+            --danger-hover: #dc2626;
+            --success: #22c55e;
+            --admin: #a855f7;
             --canvas-bg: #ffffff;
         }
 
@@ -16,456 +25,2202 @@
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
         }
 
-        body, html {
-            width: 100vw;
-            height: 100vh;
+        html, body {
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
             background-color: var(--bg-color);
-            display: flex;
-            flex-direction: column;
+            color: var(--text-color);
             overflow: hidden;
         }
 
-        #toolbar {
-            background-color: var(--panel-bg);
-            padding: 10px 15px;
+        body {
             display: flex;
-            flex-wrap: wrap;
-            gap: 15px;
+            flex-direction: column;
+        }
+
+        /* --- TOP HEADER (Mobile & Desktop Header inside sidebar) --- */
+        #app-shell {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        #sidebar {
+            background-color: var(--panel-bg);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 8px 10px 6px;
+            flex-shrink: 0;
+            z-index: 20;
+        }
+
+        #top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        #brand-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        #main-heading {
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: var(--text-color);
+            cursor: pointer;
+            user-select: none;
+            white-space: nowrap;
+        }
+
+        #header-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .pill-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            height: 30px;
+            padding: 0 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: var(--group-bg);
+            color: var(--text-color);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s, transform 0.1s;
+            max-width: 128px;
+        }
+
+        .pill-btn:hover {
+            background: #35394c;
+            border-color: rgba(255, 255, 255, 0.18);
+        }
+
+        .pill-btn span.room-label {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .pill-btn.is-private {
+            border-color: rgba(168, 85, 247, 0.55);
+            background: rgba(168, 85, 247, 0.16);
+        }
+
+        .icon-btn {
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-            z-index: 10;
-        }
-
-        .tool-group {
-            display: flex;
-            gap: 8px;
-            align-items: center;
-            background: rgba(0,0,0,0.2);
-            padding: 8px 12px;
+            width: 30px;
+            height: 30px;
             border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--group-bg);
+            color: var(--text-color);
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s, color 0.15s;
+            flex-shrink: 0;
         }
 
-        .tool-label {
-            color: var(--text-color);
-            font-size: 14px;
-            font-weight: 600;
-            margin-right: 5px;
+        .icon-btn:hover {
+            background: #35394c;
+            border-color: rgba(255, 255, 255, 0.18);
         }
-        
-        #main-heading {
-            width: 100%; 
-            text-align: center; 
-            font-size: 18px; 
-            margin-bottom: 5px;
+
+        .icon-btn.active-green {
+            background: rgba(34, 197, 94, 0.22);
+            border-color: var(--success);
+            color: #4ade80;
+            box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.15);
+        }
+
+        .icon-btn.muted-red {
+            background: rgba(239, 68, 68, 0.18);
+            border-color: rgba(239, 68, 68, 0.55);
+            color: #f87171;
+        }
+
+        .icon-btn svg,
+        .pill-btn svg,
+        .tool-btn svg {
+            width: 16px;
+            height: 16px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* --- DRAWING TOOLBAR --- */
+        #toolbar {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .tool-section {
+            background: var(--group-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 6px 8px;
+        }
+
+        .section-title {
+            display: none;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--muted-text);
+            margin-bottom: 6px;
+        }
+
+        /* Tools Strip */
+        #tools-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .tool-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            height: 32px;
+            min-width: 36px;
+            padding: 0 8px;
+            border-radius: 8px;
+            border: 1.5px solid transparent;
+            background: rgba(255, 255, 255, 0.05);
+            color: #d8dce8;
+            font-size: 12px;
+            font-weight: 600;
             cursor: pointer;
-            user-select: none; /* prevents text highlighting while spam-clicking */
+            transition: background 0.15s, border-color 0.15s, color 0.15s;
+        }
+
+        .tool-btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+        }
+
+        .tool-btn.active {
+            background: rgba(76, 141, 255, 0.24);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .tool-btn .tool-text {
+            display: none;
+        }
+
+        #shape-fill-toggle {
+            height: 32px;
+            padding: 0 8px;
+            border-radius: 8px;
+            border: 1px dashed rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--muted-text);
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s, border-color 0.15s;
+        }
+
+        #shape-fill-toggle.filled {
+            background: rgba(76, 141, 255, 0.24);
+            border-style: solid;
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        /* Colors Grid (2 clean rows of 6 on mobile & desktop!) */
+        #color-picker {
+            display: grid;
+            grid-template-columns: repeat(6, 26px);
+            gap: 7px 10px;
+            justify-content: center;
+            align-items: center;
         }
 
         .color-btn {
-            width: 30px;
-            height: 30px;
+            width: 26px;
+            height: 26px;
             border-radius: 50%;
-            border: 2px solid transparent;
+            border: 2px solid rgba(255, 255, 255, 0.15);
             cursor: pointer;
-            transition: transform 0.1s;
+            transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+        }
+
+        .color-btn:hover {
+            transform: scale(1.1);
         }
 
         .color-btn.active {
-            border: 2px solid #fff;
-            transform: scale(1.2);
-            box-shadow: 0 0 5px rgba(255,255,255,0.5);
+            border-color: #ffffff;
+            transform: scale(1.16);
+            box-shadow: 0 0 0 2px rgba(76, 141, 255, 0.65);
+        }
+
+        /* Size & Actions compact row on mobile */
+        #size-actions-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        #stroke-picker {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex: 1;
+            justify-content: center;
         }
 
         .stroke-btn {
-            width: 35px;
-            height: 35px;
-            border-radius: 8px;
-            border: 2px solid transparent;
-            background-color: #444;
+            width: 30px;
+            height: 30px;
+            border-radius: 7px;
+            border: 1.5px solid transparent;
+            background: rgba(255, 255, 255, 0.06);
             display: flex;
-            justify-content: center;
             align-items: center;
+            justify-content: center;
             cursor: pointer;
-            transition: background 0.2s;
+            transition: background 0.15s, border-color 0.15s;
+        }
+
+        .stroke-btn:hover {
+            background: rgba(255, 255, 255, 0.13);
         }
 
         .stroke-btn.active {
-            border-color: #fff;
-            background-color: #666;
+            border-color: var(--accent);
+            background: rgba(76, 141, 255, 0.24);
         }
 
         .stroke-dot {
-            background-color: #fff;
+            background: #ffffff;
             border-radius: 50%;
         }
 
-        .action-btn {
-            background-color: #555;
-            color: white;
-            border: none;
-            padding: 8px 12px;
-            border-radius: 6px;
-            font-size: 14px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background-color 0.2s;
+        #action-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            flex-wrap: wrap;
         }
-        
-        .action-btn:hover { background-color: #777; }
-        #clear-btn { background-color: #ff4d4d; }
-        #clear-btn:hover { background-color: #ff1a1a; }
-        
-        /* Admin specific buttons */
-        .admin-btn { background-color: #AF52DE; }
-        .admin-btn:hover { background-color: #8A2BE2; }
+
+        .action-btn {
+            height: 30px;
+            padding: 0 10px;
+            border-radius: 7px;
+            border: none;
+            background: #3d4257;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+            white-space: nowrap;
+        }
+
+        .action-btn:hover {
+            background: #4e546e;
+        }
+
+        #clear-btn {
+            background: var(--danger);
+        }
+
+        #clear-btn:hover {
+            background: var(--danger-hover);
+        }
+
+        .admin-btn {
+            background: var(--admin);
+        }
+
+        .admin-btn:hover {
+            background: #9333ea;
+        }
 
         #admin-tools {
-            display: none; /* Hidden by default */
+            display: none;
+            gap: 6px;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        #admin-tools.visible {
+            display: flex;
+        }
+
+        /* Status Bar */
+        #status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted-text);
+            padding: 0 2px;
         }
 
         #status {
-            color: #ff4d4d;
-            font-size: 12px;
-            font-weight: bold;
-            margin-left: auto;
+            color: #f87171;
             cursor: pointer;
             user-select: none;
         }
-        #status.connected { color: #4CAF50; }
 
+        #status.connected {
+            color: #4ade80;
+        }
+
+        #voice-summary {
+            color: #93c5fd;
+            font-size: 11px;
+        }
+
+        /* --- CANVAS WORKSPACE --- */
         #canvas-wrapper {
-            flex-grow: 1;
+            flex: 1;
+            min-height: 0;
+            min-width: 0;
             display: flex;
-            justify-content: center;
             align-items: center;
-            padding: 15px;
+            justify-content: center;
+            padding: 10px;
             overflow: hidden;
+            container-type: size;
+        }
+
+        #canvas-stage {
+            position: relative;
+            width: min(calc(100cqw - 20px), calc(100cqh - 20px));
+            height: min(calc(100cqw - 20px), calc(100cqh - 20px));
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+            background: var(--canvas-bg);
+            touch-action: none;
+        }
+
+        #board,
+        #preview {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
         }
 
         #board {
-            background-color: var(--canvas-bg);
-            border-radius: 12px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-            max-width: 100%;
-            max-height: 100%;
-            aspect-ratio: 1 / 1;
-            touch-action: none;
             cursor: crosshair;
         }
 
-        @media (min-width: 768px) {
-            body { flex-direction: row; }
-            #toolbar { 
-                flex-direction: column; 
-                width: 280px; 
-                justify-content: flex-start;
+        #preview {
+            pointer-events: none;
+        }
+
+        /* --- MODAL (ROOMS) --- */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(8, 10, 16, 0.72);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 100;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 390px;
+            background: var(--panel-bg);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 14px;
+            padding: 18px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .modal-header h2 {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .modal-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            background: var(--bg-color);
+            padding: 4px;
+            border-radius: 9px;
+        }
+
+        .tab-btn {
+            height: 32px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--muted-text);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .tab-btn.active {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .field label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--muted-text);
+        }
+
+        .field input {
+            height: 38px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: var(--bg-color);
+            color: #fff;
+            padding: 0 11px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .field input:focus {
+            border-color: var(--accent);
+        }
+
+        .modal-error {
+            font-size: 12px;
+            color: #f87171;
+            min-height: 16px;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .primary-btn {
+            flex: 1;
+            height: 38px;
+            border: none;
+            border-radius: 8px;
+            background: var(--accent);
+            color: #fff;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .primary-btn:hover {
+            background: var(--accent-hover);
+        }
+
+        .secondary-btn {
+            height: 38px;
+            padding: 0 14px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 8px;
+            background: var(--group-bg);
+            color: #fff;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .secondary-btn:hover {
+            background: #363a4d;
+        }
+
+        .current-room-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-color);
+            font-size: 13px;
+        }
+
+        .modal-note {
+            font-size: 11px;
+            color: var(--muted-text);
+            line-height: 1.45;
+        }
+
+        /* --- TOAST --- */
+        #toast {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%) translateY(16px);
+            background: #11131a;
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 9px 14px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.18s, transform 0.18s;
+            z-index: 200;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            white-space: nowrap;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* --- DESKTOP / LAPTOP LAYOUT --- */
+        @media (min-width: 820px) {
+            #app-shell {
+                flex-direction: row;
+            }
+
+            #sidebar {
+                width: 296px;
+                height: 100%;
+                border-bottom: none;
+                border-right: 1px solid var(--border-color);
+                padding: 14px;
+                gap: 12px;
                 overflow-y: auto;
             }
-            .tool-group { flex-wrap: wrap; justify-content: center; }
-            #status { margin-left: 0; margin-top: auto; }
+
+            #top-bar {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+            }
+
+            #brand-wrap {
+                justify-content: space-between;
+            }
+
+            #main-heading {
+                font-size: 20px;
+            }
+
+            #header-controls {
+                justify-content: space-between;
+            }
+
+            .pill-btn {
+                flex: 1;
+                max-width: none;
+                justify-content: center;
+                height: 34px;
+            }
+
+            .icon-btn {
+                width: 34px;
+                height: 34px;
+            }
+
+            #toolbar {
+                gap: 12px;
+                flex: 1;
+            }
+
+            .tool-section {
+                padding: 10px;
+            }
+
+            .section-title {
+                display: block;
+            }
+
+            #tools-row {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 6px;
+            }
+
+            .tool-btn {
+                height: 36px;
+                justify-content: center;
+                padding: 0 6px;
+            }
+
+            .tool-btn .tool-text {
+                display: inline;
+                font-size: 12px;
+            }
+
+            #shape-fill-toggle {
+                grid-column: span 3;
+                height: 30px;
+            }
+
+            #color-picker {
+                grid-template-columns: repeat(6, 30px);
+                gap: 10px;
+            }
+
+            .color-btn {
+                width: 30px;
+                height: 30px;
+            }
+
+            #size-actions-wrap {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+            }
+
+            #stroke-picker {
+                justify-content: space-between;
+            }
+
+            .stroke-btn {
+                width: 40px;
+                height: 36px;
+            }
+
+            #action-row {
+                display: grid;
+                grid-template-columns: 1fr 1.5fr;
+                gap: 8px;
+            }
+
+            .action-btn {
+                height: 36px;
+                font-size: 13px;
+            }
+
+            #status-bar {
+                margin-top: auto;
+                padding-top: 8px;
+                border-top: 1px solid var(--border-color);
+                font-size: 12px;
+            }
+
+            #canvas-wrapper {
+                padding: 20px;
+            }
+
+            #canvas-stage {
+                width: min(calc(100cqw - 40px), calc(100cqh - 40px));
+                height: min(calc(100cqw - 40px), calc(100cqh - 40px));
+            }
         }
     </style>
 </head>
 <body>
+    <div id="app-shell">
+        <aside id="sidebar">
+            <!-- Header & Non-Canvas Controls (Rooms, Share, Voice, Save PNG) -->
+            <div id="top-bar">
+                <div id="brand-wrap">
+                    <div id="main-heading">DrawFast</div>
+                </div>
+                <div id="header-controls">
+                    <button id="rooms-btn" class="pill-btn" title="Switch or create private rooms">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                        <span class="room-label" id="room-btn-label">Public</span>
+                    </button>
+                    <button id="share-btn" class="icon-btn hidden" title="Copy passwordless invite link">
+                        <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+                    </button>
+                    <button id="mic-btn" class="icon-btn" title="Toggle microphone (off)">
+                        <svg id="mic-icon-off" viewBox="0 0 24 24"><line x1="2" y1="2" x2="22" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                        <svg id="mic-icon-on" class="hidden" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                    </button>
+                    <button id="speaker-btn" class="icon-btn" title="Mute / unmute incoming voice">
+                        <svg id="speaker-icon-on" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                        <svg id="speaker-icon-off" class="hidden" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                    </button>
+                    <button id="save-btn" class="icon-btn" title="Save canvas as PNG">
+                        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </button>
+                </div>
+            </div>
 
-    <div id="toolbar">
-        <div id="main-heading" class="tool-label">Pictography</div>
-        
-        <!-- Colors -->
-        <div class="tool-group" id="color-picker">
-            <span class="tool-label">Colors</span>
-        </div>
+            <!-- Drawing Tools -->
+            <div id="toolbar">
+                <div class="tool-section">
+                    <div class="section-title">Tools</div>
+                    <div id="tools-row">
+                        <button class="tool-btn active" data-tool="pen" title="Pen (P)">
+                            <svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+                            <span class="tool-text">Pen</span>
+                        </button>
+                        <button class="tool-btn" data-tool="eraser" title="Eraser (E)">
+                            <svg viewBox="0 0 24 24"><path d="M20 20H7L3 16a2 2 0 0 1 0-2.83l9.17-9.17a2 2 0 0 1 2.83 0L21 10a2 2 0 0 1 0 2.83L14 20"/></svg>
+                            <span class="tool-text">Erase</span>
+                        </button>
+                        <button class="tool-btn" data-tool="line" title="Line (L) — Hold Shift to snap">
+                            <svg viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="5"/></svg>
+                            <span class="tool-text">Line</span>
+                        </button>
+                        <button class="tool-btn" data-tool="rect" title="Rectangle (R) — Hold Shift for square">
+                            <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/></svg>
+                            <span class="tool-text">Rect</span>
+                        </button>
+                        <button class="tool-btn" data-tool="circle" title="Circle / Ellipse (C) — Hold Shift for circle">
+                            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>
+                            <span class="tool-text">Circle</span>
+                        </button>
+                        <button class="tool-btn" data-tool="fill" title="Fill Bucket (G)">
+                            <svg viewBox="0 0 24 24"><path d="M19 11l-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
+                            <span class="tool-text">Fill</span>
+                        </button>
+                        <button id="shape-fill-toggle" class="hidden" title="Toggle outline or filled shape">Outline</button>
+                    </div>
+                </div>
 
-        <!-- Thickness -->
-        <div class="tool-group" id="stroke-picker">
-            <span class="tool-label">Size</span>
-        </div>
+                <div class="tool-section">
+                    <div class="section-title">Colors</div>
+                    <div id="color-picker"></div>
+                </div>
 
-        <!-- Action Buttons -->
-        <div class="tool-group">
-            <button id="undo-btn" class="action-btn">Back</button>
-            <button id="clear-btn" class="action-btn">Clear My Drawings</button>
-        </div>
+                <div class="tool-section">
+                    <div class="section-title">Size &amp; Actions</div>
+                    <div id="size-actions-wrap">
+                        <div id="stroke-picker"></div>
+                        <div id="action-row">
+                            <button id="undo-btn" class="action-btn" title="Undo last drawing (Ctrl+Z)">Back</button>
+                            <button id="clear-btn" class="action-btn">Clear Mine</button>
+                        </div>
+                    </div>
+                </div>
 
-        <!-- Admin Tools (Hidden initially) -->
-        <div class="tool-group" id="admin-tools">
-            <span class="tool-label" style="color: #AF52DE">Admin</span>
-            <button id="clear-all-btn" class="action-btn admin-btn">Clear All</button>
-            <button id="clear-except-me-btn" class="action-btn admin-btn">Clear All Except Me</button>
-        </div>
+                <div id="admin-tools" class="tool-section">
+                    <button id="clear-all-btn" class="action-btn admin-btn">Clear All</button>
+                    <button id="clear-except-me-btn" class="action-btn admin-btn">Clear Others</button>
+                </div>
+            </div>
 
-        <!-- Connection Status -->
-        <div id="status">Disconnected</div>
+            <!-- Connection & Online Status -->
+            <div id="status-bar">
+                <span id="status">● Connecting...</span>
+                <span id="voice-summary"></span>
+            </div>
+        </aside>
+
+        <!-- Canvas Area -->
+        <main id="canvas-wrapper">
+            <div id="canvas-stage">
+                <canvas id="board" width="1000" height="1000"></canvas>
+                <canvas id="preview" width="1000" height="1000"></canvas>
+            </div>
+        </main>
     </div>
 
-    <div id="canvas-wrapper">
-        <canvas id="board" width="1000" height="1000"></canvas>
+    <!-- Rooms Modal -->
+    <div id="rooms-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rooms-modal-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="rooms-modal-title">Rooms</h2>
+                <button id="rooms-close-btn" class="icon-btn" title="Close">
+                    <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div class="current-room-box">
+                <div>
+                    <div style="font-size:11px; color:var(--muted-text);">Current Room</div>
+                    <strong id="modal-current-room">Public Room</strong>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button id="modal-share-btn" class="secondary-btn hidden" style="height:32px; padding:0 10px; font-size:12px;">Copy Link</button>
+                    <button id="modal-public-btn" class="secondary-btn hidden" style="height:32px; padding:0 10px; font-size:12px;">Public</button>
+                </div>
+            </div>
+
+            <div class="modal-tabs">
+                <button id="tab-create" class="tab-btn active" type="button">Create Private</button>
+                <button id="tab-join" class="tab-btn" type="button">Join Private</button>
+            </div>
+
+            <form id="room-form" style="display:flex; flex-direction:column; gap:10px;">
+                <div class="field">
+                    <label for="room-name-input">Room Name</label>
+                    <input id="room-name-input" type="text" maxlength="40" autocomplete="off" placeholder="e.g. friday-sketch" required>
+                </div>
+                <div class="field">
+                    <label for="room-pass-input">Password</label>
+                    <input id="room-pass-input" type="password" maxlength="64" autocomplete="off" placeholder="Enter room password" required>
+                </div>
+                <div id="room-modal-error" class="modal-error"></div>
+                <div class="modal-actions">
+                    <button id="room-submit-btn" class="primary-btn" type="submit">Create &amp; Enter</button>
+                </div>
+            </form>
+
+            <div class="modal-note">
+                Empty rooms wipe drawings after 30s. Empty private rooms auto-delete after 5 mins. Share links let friends join directly without typing the password.
+            </div>
+        </div>
     </div>
+
+    <div id="toast"></div>
 
     <script>
-        // --- 1. CONFIGURATION ---
-        const colors =[
-            '#000000', '#FFFFFF', '#FF3B30', '#34C759', 
-            '#007AFF', '#FFCC00', '#FF9500', '#AF52DE', 
-            '#FF2D55', '#A2845E', '#8E8E93', '#5AC8FA'
-        ];
-        const strokes =[1, 2, 4, 6, 8];
+        (() => {
+            'use strict';
 
-        let currentColor = colors[0];
-        let currentStroke = strokes[2]; 
-        
-        let currentRoom = 'global-room'; // Default room
-        let currentStrokeId = null; // Tracks the current continuous drawing motion
+            // =====================================================
+            // 1. CONSTANTS & PERSISTENT CLIENT IDENTITY
+            // =====================================================
+            const CANVAS_SIZE = 1000;
+            const DEFAULT_BACKEND_WS = 'wss://drawfast.storm-fyre.workers.dev/ws';
+            const CHUNK_INTERVAL_MS = 30;
+            const KEEPALIVE_MS = 25000;
+            const FILL_TOLERANCE = 32;
 
-        // --- 2. MULTI-CLICK EASTER EGG LOGIC ---
-        function detectMultiClick(clickArray, threshold, timeWindow, onSuccess) {
-            const now = Date.now();
-            clickArray.push(now);
-            // Remove clicks older than our time window (2000ms)
-            while (clickArray.length > 0 && now - clickArray[0] > timeWindow) {
-                clickArray.shift();
-            }
-            if (clickArray.length >= threshold) {
-                clickArray.length = 0; // Reset
-                onSuccess();
-            }
-        }
+            const COLORS = [
+                '#000000', '#FFFFFF', '#FF3B30', '#34C759', '#007AFF', '#FFCC00',
+                '#FF9500', '#AF52DE', '#FF2D55', '#A2845E', '#8E8E93', '#5AC8FA'
+            ];
+            const STROKES = [2, 4, 7, 12, 20];
 
-        // Feature: Secret Place
-        const headingEl = document.getElementById('main-heading');
-        let headingClicks =[];
-        
-        function handleHeadingClick() {
-            detectMultiClick(headingClicks, 7, 2000, () => {
-                const pwd = prompt("Secret Place Access:");
-                if (pwd === "area51") {
-                    alert("Welcome to the Secret Place.");
-                    headingEl.textContent = "Secret Place";
-                    headingEl.removeEventListener('click', handleHeadingClick); // Prevent re-triggering
-                    
-                    // Switch rooms
-                    currentRoom = 'secret-room';
-                    if (socket) socket.close();
-                    connectWebSocket();
-                } else {
-                    alert("Access Denied.");
-                }
-            });
-        }
-        headingEl.addEventListener('click', handleHeadingClick);
-
-        // Feature: Admin Mode
-        const statusEl = document.getElementById('status');
-        let statusClicks =[];
-
-        statusEl.addEventListener('click', () => {
-            detectMultiClick(statusClicks, 7, 2000, () => {
-                const pwd = prompt("Enter Admin Password:");
-                if (pwd === "area51") {
-                    document.getElementById('admin-tools').style.display = 'flex';
-                    alert("Admin privileges granted.");
-                } else {
-                    alert("Access Denied.");
-                }
-            });
-        });
-
-        // --- 3. UI SETUP ---
-        const colorPicker = document.getElementById('color-picker');
-        colors.forEach(color => {
-            const btn = document.createElement('div');
-            btn.className = 'color-btn';
-            btn.style.backgroundColor = color;
-            if(color === currentColor) btn.classList.add('active');
-            
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                currentColor = color;
-            });
-            colorPicker.appendChild(btn);
-        });
-
-        const strokePicker = document.getElementById('stroke-picker');
-        strokes.forEach(width => {
-            const btn = document.createElement('div');
-            btn.className = 'stroke-btn';
-            if(width === currentStroke) btn.classList.add('active');
-            
-            const dot = document.createElement('div');
-            dot.className = 'stroke-dot';
-            dot.style.width = (width * 2) + 'px';
-            dot.style.height = (width * 2) + 'px';
-            
-            btn.appendChild(dot);
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.stroke-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                currentStroke = width;
-            });
-            strokePicker.appendChild(btn);
-        });
-
-        // Standard Actions
-        document.getElementById('clear-btn').addEventListener('click', () => {
-            if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'clear' }));
-        });
-
-        document.getElementById('undo-btn').addEventListener('click', () => {
-            if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'undo' }));
-        });
-
-        // Admin Actions
-        document.getElementById('clear-all-btn').addEventListener('click', () => {
-            if (socket && socket.readyState === WebSocket.OPEN) {
-                socket.send(JSON.stringify({ type: 'clear_all', password: 'area51' }));
-            }
-        });
-
-        document.getElementById('clear-except-me-btn').addEventListener('click', () => {
-            if (socket && socket.readyState === WebSocket.OPEN) {
-                socket.send(JSON.stringify({ type: 'clear_except_me', password: 'area51' }));
-            }
-        });
-
-        // --- 4. WEBSOCKET SETUP ---
-        let socket;
-
-        function connectWebSocket() {
-            // URL now appends the room variable so the backend can route us properly
-            const WS_URL = `wss://pictography-backend.storm-fyre.workers.dev?room=${currentRoom}`; 
-            socket = new WebSocket(WS_URL);
-
-            socket.onopen = () => {
-                statusEl.textContent = '● Connected';
-                statusEl.classList.add('connected');
+            const ICE_SERVERS = {
+                iceServers: [
+                    { urls: 'stun:stun.cloudflare.com:3478' },
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' }
+                ]
             };
 
-            socket.onclose = () => {
-                statusEl.textContent = '● Disconnected (Retrying...)';
-                statusEl.classList.remove('connected');
-                // Only retry if we aren't intentionally switching rooms
-                setTimeout(connectWebSocket, 3000);
+            function getOrCreateClientId() {
+                const key = 'drawfast_client_id';
+                try {
+                    const existing = localStorage.getItem(key);
+                    if (existing && /^[a-zA-Z0-9_-]{8,48}$/.test(existing)) return existing;
+                    const created = generateId('c');
+                    localStorage.setItem(key, created);
+                    return created;
+                } catch {
+                    return generateId('c');
+                }
+            }
+
+            function generateId(prefix = 'op') {
+                if (crypto && typeof crypto.randomUUID === 'function') {
+                    return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+                }
+                return `${prefix}_${Math.random().toString(36).slice(2, 12)}`;
+            }
+
+            function getWsBaseUrl() {
+                const host = window.location.hostname;
+                const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.workers.dev')) {
+                    return `${proto}//${window.location.host}/ws`;
+                }
+                return DEFAULT_BACKEND_WS;
+            }
+
+            function normalizeRoomInput(raw) {
+                return raw.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+            }
+
+            // =====================================================
+            // 2. APP STATE
+            // =====================================================
+            const clientId = getOrCreateClientId();
+            let currentTool = 'pen'; // pen | eraser | line | rect | circle | fill
+            let currentColor = COLORS[0];
+            let currentStroke = STROKES[1];
+            let shapeFilled = false;
+
+            let roomState = {
+                room: 'public',
+                isPrivate: false,
+                action: 'join',
+                password: '',
+                inviteToken: '',
+                isCreator: false,
+                isAdmin: false,
+                peerId: null,
+                onlineCount: 0
             };
 
-            socket.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                
-                if (data.type === 'sync') {
-                    // Wipe canvas and redraw history
-                    ctx.fillStyle = '#ffffff';
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    
-                    data.history.forEach(action => {
-                        drawLine(action.x0, action.y0, action.x1, action.y1, action.color, action.width, false);
+            let committedOps = [];
+            const remoteLiveStrokes = new Map(); // key: `${peerId}:${opId}` -> { tool, color, width, points }
+
+            // Local drawing interaction state
+            let isDrawing = false;
+            let activePointerId = null;
+            let currentOpId = null;
+            let currentPoints = [];
+            let pendingChunkPoints = [];
+            let chunkFlushTimer = null;
+            let shapeStart = null;
+            let shapeCurrent = null;
+            let shiftHeld = false;
+
+            // WebSocket connection state
+            let socket = null;
+            let reconnectTimer = null;
+            let keepaliveTimer = null;
+            let intentionalClose = false;
+            let reconnectAttempts = 0;
+
+            // =====================================================
+            // 3. DOM REFERENCES
+            // =====================================================
+            const board = document.getElementById('board');
+            const ctx = board.getContext('2d', { willReadFrequently: true });
+            const previewCanvas = document.getElementById('preview');
+            const pctx = previewCanvas.getContext('2d');
+
+            const statusEl = document.getElementById('status');
+            const voiceSummaryEl = document.getElementById('voice-summary');
+            const roomsBtn = document.getElementById('rooms-btn');
+            const roomBtnLabel = document.getElementById('room-btn-label');
+            const shareBtn = document.getElementById('share-btn');
+            const micBtn = document.getElementById('mic-btn');
+            const micIconOff = document.getElementById('mic-icon-off');
+            const micIconOn = document.getElementById('mic-icon-on');
+            const speakerBtn = document.getElementById('speaker-btn');
+            const speakerIconOn = document.getElementById('speaker-icon-on');
+            const speakerIconOff = document.getElementById('speaker-icon-off');
+            const saveBtn = document.getElementById('save-btn');
+            const shapeFillToggle = document.getElementById('shape-fill-toggle');
+            const adminToolsEl = document.getElementById('admin-tools');
+
+            const roomsModal = document.getElementById('rooms-modal');
+            const roomsCloseBtn = document.getElementById('rooms-close-btn');
+            const modalCurrentRoom = document.getElementById('modal-current-room');
+            const modalShareBtn = document.getElementById('modal-share-btn');
+            const modalPublicBtn = document.getElementById('modal-public-btn');
+            const tabCreate = document.getElementById('tab-create');
+            const tabJoin = document.getElementById('tab-join');
+            const roomForm = document.getElementById('room-form');
+            const roomNameInput = document.getElementById('room-name-input');
+            const roomPassInput = document.getElementById('room-pass-input');
+            const roomSubmitBtn = document.getElementById('room-submit-btn');
+            const roomModalError = document.getElementById('room-modal-error');
+            const toastEl = document.getElementById('toast');
+
+            let modalMode = 'create';
+            let toastTimer = null;
+
+            function showToast(text) {
+                toastEl.textContent = text;
+                toastEl.classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+            }
+
+            // =====================================================
+            // 4. UI INITIALIZATION (TOOLS, COLORS, SIZES, MODALS)
+            // =====================================================
+            const colorPicker = document.getElementById('color-picker');
+            COLORS.forEach((color) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'color-btn' + (color === currentColor ? ' active' : '');
+                btn.style.backgroundColor = color;
+                btn.title = color;
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.color-btn').forEach((b) => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    currentColor = color;
+                    if (currentTool === 'eraser') selectTool('pen');
+                });
+                colorPicker.appendChild(btn);
+            });
+
+            const strokePicker = document.getElementById('stroke-picker');
+            STROKES.forEach((width, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'stroke-btn' + (width === currentStroke ? ' active' : '');
+                btn.title = `Size ${idx + 1}`;
+                const dot = document.createElement('div');
+                dot.className = 'stroke-dot';
+                const visualSize = [4, 7, 10, 14, 18][idx];
+                dot.style.width = `${visualSize}px`;
+                dot.style.height = `${visualSize}px`;
+                btn.appendChild(dot);
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.stroke-btn').forEach((b) => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    currentStroke = width;
+                });
+                strokePicker.appendChild(btn);
+            });
+
+            function selectTool(tool) {
+                currentTool = tool;
+                document.querySelectorAll('.tool-btn').forEach((btn) => {
+                    btn.classList.toggle('active', btn.dataset.tool === tool);
+                });
+                const supportsFill = tool === 'rect' || tool === 'circle';
+                shapeFillToggle.classList.toggle('hidden', !supportsFill);
+                board.style.cursor = tool === 'fill' ? 'cell' : 'crosshair';
+            }
+
+            document.querySelectorAll('.tool-btn').forEach((btn) => {
+                btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+            });
+
+            shapeFillToggle.addEventListener('click', () => {
+                shapeFilled = !shapeFilled;
+                shapeFillToggle.classList.toggle('filled', shapeFilled);
+                shapeFillToggle.textContent = shapeFilled ? 'Filled' : 'Outline';
+            });
+
+            document.getElementById('undo-btn').addEventListener('click', () => sendWs({ type: 'undo' }));
+            document.getElementById('clear-btn').addEventListener('click', () => sendWs({ type: 'clear_mine' }));
+            document.getElementById('clear-all-btn').addEventListener('click', () => sendWs({ type: 'clear_all' }));
+            document.getElementById('clear-except-me-btn').addEventListener('click', () => sendWs({ type: 'clear_except_me' }));
+
+            // Save PNG (ONLY the canvas!)
+            saveBtn.addEventListener('click', () => {
+                const exportCanvas = document.createElement('canvas');
+                exportCanvas.width = CANVAS_SIZE;
+                exportCanvas.height = CANVAS_SIZE;
+                const ectx = exportCanvas.getContext('2d');
+                ectx.fillStyle = '#ffffff';
+                ectx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                ectx.drawImage(board, 0, 0);
+
+                const link = document.createElement('a');
+                const safeRoom = roomState.room.replace(/[^a-z0-9_-]/gi, '-') || 'public';
+                link.download = `drawfast-${safeRoom}.png`;
+                link.href = exportCanvas.toDataURL('image/png');
+                link.click();
+                showToast('Saved canvas as PNG');
+            });
+
+            // Desktop keyboard shortcuts
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Shift') shiftHeld = true;
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                    e.preventDefault();
+                    sendWs({ type: 'undo' });
+                    return;
+                }
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                const k = e.key.toLowerCase();
+                if (k === 'p') selectTool('pen');
+                else if (k === 'e') selectTool('eraser');
+                else if (k === 'l') selectTool('line');
+                else if (k === 'r') selectTool('rect');
+                else if (k === 'c') selectTool('circle');
+                else if (k === 'g') selectTool('fill');
+                else if (k === 'escape' && !roomsModal.classList.contains('hidden')) closeRoomsModal();
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.key === 'Shift') shiftHeld = false;
+            });
+
+            // Hidden Public Admin Unlock (7 quick taps on status)
+            const statusClicks = [];
+            statusEl.addEventListener('click', () => {
+                const now = Date.now();
+                statusClicks.push(now);
+                while (statusClicks.length > 0 && now - statusClicks[0] > 2000) statusClicks.shift();
+                if (statusClicks.length >= 7) {
+                    statusClicks.length = 0;
+                    const pwd = prompt('Enter Admin Password:');
+                    if (pwd) sendWs({ type: 'admin_auth', password: pwd });
+                }
+            });
+
+            // Rooms Modal Controls
+            function openRoomsModal(defaultTab = 'create', errorMsg = '') {
+                setModalTab(defaultTab);
+                roomModalError.textContent = errorMsg;
+                updateRoomUI();
+                roomsModal.classList.remove('hidden');
+                setTimeout(() => roomNameInput.focus(), 30);
+            }
+
+            let lastConnectedRoomState = null;
+
+            function closeRoomsModal() {
+                roomsModal.classList.add('hidden');
+                roomModalError.textContent = '';
+                if (!socket || socket.readyState !== WebSocket.OPEN) {
+                    const fallback = lastConnectedRoomState || {
+                        room: 'public',
+                        isPrivate: false,
+                        action: 'join',
+                        password: '',
+                        inviteToken: ''
+                    };
+                    switchRoom(fallback);
+                }
+            }
+
+            function setModalTab(tab) {
+                modalMode = tab;
+                tabCreate.classList.toggle('active', tab === 'create');
+                tabJoin.classList.toggle('active', tab === 'join');
+                roomSubmitBtn.textContent = tab === 'create' ? 'Create & Enter' : 'Join Room';
+                roomModalError.textContent = '';
+            }
+
+            roomsBtn.addEventListener('click', () => openRoomsModal(roomState.isPrivate ? 'join' : 'create'));
+            roomsCloseBtn.addEventListener('click', closeRoomsModal);
+            roomsModal.addEventListener('click', (e) => {
+                if (e.target === roomsModal) closeRoomsModal();
+            });
+            tabCreate.addEventListener('click', () => setModalTab('create'));
+            tabJoin.addEventListener('click', () => setModalTab('join'));
+
+            modalPublicBtn.addEventListener('click', () => {
+                closeRoomsModal();
+                switchRoom({ room: 'public', isPrivate: false, action: 'join', password: '', inviteToken: '' });
+            });
+
+            roomForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const slug = normalizeRoomInput(roomNameInput.value);
+                const password = roomPassInput.value;
+                if (!slug || slug === 'public' || slug === 'global-room') {
+                    roomModalError.textContent = 'Choose a valid private room name (letters, numbers, dashes).';
+                    return;
+                }
+                if (!password) {
+                    roomModalError.textContent = 'Please enter a password.';
+                    return;
+                }
+                roomModalError.textContent = '';
+                switchRoom({
+                    room: slug,
+                    isPrivate: true,
+                    action: modalMode,
+                    password,
+                    inviteToken: ''
+                });
+            });
+
+            async function shareCurrentRoom() {
+                if (!roomState.isPrivate || !roomState.inviteToken) return;
+                const url = `${window.location.origin}${window.location.pathname}#room=${encodeURIComponent(roomState.room)}&invite=${encodeURIComponent(roomState.inviteToken)}`;
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        await navigator.clipboard.writeText(url);
+                        showToast('Invite link copied! Friends join without password.');
+                        return;
+                    }
+                } catch {
+                    // Fallback below
+                }
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+                showToast('Invite link copied!');
+            }
+
+            shareBtn.addEventListener('click', shareCurrentRoom);
+            modalShareBtn.addEventListener('click', shareCurrentRoom);
+
+            function updateRoomUI() {
+                if (roomState.isPrivate) {
+                    roomsBtn.classList.add('is-private');
+                    roomBtnLabel.textContent = `🔒 ${roomState.room}`;
+                    shareBtn.classList.toggle('hidden', !roomState.inviteToken);
+                    modalCurrentRoom.textContent = `🔒 ${roomState.room} (Private)`;
+                    modalShareBtn.classList.toggle('hidden', !roomState.inviteToken);
+                    modalPublicBtn.classList.remove('hidden');
+                } else {
+                    roomsBtn.classList.remove('is-private');
+                    roomBtnLabel.textContent = 'Public';
+                    shareBtn.classList.add('hidden');
+                    modalCurrentRoom.textContent = 'Public Room';
+                    modalShareBtn.classList.add('hidden');
+                    modalPublicBtn.classList.add('hidden');
+                }
+                const canModerate = (roomState.isPrivate && roomState.isCreator) || roomState.isAdmin;
+                adminToolsEl.classList.toggle('visible', canModerate);
+            }
+
+            function updateStatusUI(connected, labelOverride = null) {
+                if (connected) {
+                    const count = Math.max(1, roomState.onlineCount || 1);
+                    statusEl.textContent = `● Connected · ${count} online`;
+                    statusEl.classList.add('connected');
+                } else {
+                    statusEl.textContent = labelOverride || '● Reconnecting...';
+                    statusEl.classList.remove('connected');
+                }
+            }
+
+            // =====================================================
+            // 5. CANVAS RENDERING ENGINE (SMOOTH STROKES, SHAPES, FLOOD FILL)
+            // =====================================================
+            function clearCanvasSurface(targetCtx, fillWhite) {
+                if (fillWhite) {
+                    targetCtx.fillStyle = '#ffffff';
+                    targetCtx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                } else {
+                    targetCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                }
+            }
+
+            function drawSmoothStroke(targetCtx, points, color, width, tool) {
+                if (!points || points.length === 0) return;
+                const drawColor = tool === 'eraser' ? '#ffffff' : color;
+                const drawWidth = tool === 'eraser' ? Math.max(width * 2.2, 8) : width;
+
+                targetCtx.save();
+                targetCtx.lineCap = 'round';
+                targetCtx.lineJoin = 'round';
+                targetCtx.strokeStyle = drawColor;
+                targetCtx.fillStyle = drawColor;
+                targetCtx.lineWidth = drawWidth;
+
+                if (points.length === 1) {
+                    targetCtx.beginPath();
+                    targetCtx.arc(points[0][0], points[0][1], drawWidth / 2, 0, Math.PI * 2);
+                    targetCtx.fill();
+                    targetCtx.restore();
+                    return;
+                }
+
+                targetCtx.beginPath();
+                targetCtx.moveTo(points[0][0], points[0][1]);
+                if (points.length === 2) {
+                    targetCtx.lineTo(points[1][0], points[1][1]);
+                } else {
+                    for (let i = 1; i < points.length - 1; i++) {
+                        const midX = (points[i][0] + points[i + 1][0]) / 2;
+                        const midY = (points[i][1] + points[i + 1][1]) / 2;
+                        targetCtx.quadraticCurveTo(points[i][0], points[i][1], midX, midY);
+                    }
+                    const last = points[points.length - 1];
+                    targetCtx.lineTo(last[0], last[1]);
+                }
+                targetCtx.stroke();
+                targetCtx.restore();
+            }
+
+            function drawShapeOp(targetCtx, shape, x0, y0, x1, y1, color, width, filled) {
+                targetCtx.save();
+                targetCtx.lineCap = 'round';
+                targetCtx.lineJoin = 'round';
+                targetCtx.strokeStyle = color;
+                targetCtx.fillStyle = color;
+                targetCtx.lineWidth = width;
+                targetCtx.beginPath();
+
+                if (shape === 'line') {
+                    targetCtx.moveTo(x0, y0);
+                    targetCtx.lineTo(x1, y1);
+                    targetCtx.stroke();
+                } else if (shape === 'rect') {
+                    const rx = Math.min(x0, x1);
+                    const ry = Math.min(y0, y1);
+                    const rw = Math.abs(x1 - x0);
+                    const rh = Math.abs(y1 - y0);
+                    if (filled) targetCtx.fillRect(rx, ry, rw, rh);
+                    else targetCtx.strokeRect(rx, ry, rw, rh);
+                } else if (shape === 'circle') {
+                    const cx = (x0 + x1) / 2;
+                    const cy = (y0 + y1) / 2;
+                    const rx = Math.abs(x1 - x0) / 2;
+                    const ry = Math.abs(y1 - y0) / 2;
+                    targetCtx.ellipse(cx, cy, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, Math.PI * 2);
+                    if (filled) targetCtx.fill();
+                    else targetCtx.stroke();
+                }
+                targetCtx.restore();
+            }
+
+            function hexToRgb(hex) {
+                let h = hex.replace('#', '');
+                if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+                const num = parseInt(h, 16);
+                return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+            }
+
+            function floodFill(targetCtx, startX, startY, hexColor) {
+                const sx = Math.floor(Math.max(0, Math.min(CANVAS_SIZE - 1, startX)));
+                const sy = Math.floor(Math.max(0, Math.min(CANVAS_SIZE - 1, startY)));
+                const [fr, fg, fb] = hexToRgb(hexColor);
+
+                const img = targetCtx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                const data = img.data;
+                const startOff = (sy * CANVAS_SIZE + sx) * 4;
+                const tr = data[startOff];
+                const tg = data[startOff + 1];
+                const tb = data[startOff + 2];
+
+                if (Math.abs(tr - fr) <= 4 && Math.abs(tg - fg) <= 4 && Math.abs(tb - fb) <= 4) {
+                    return;
+                }
+
+                const visited = new Uint8Array(CANVAS_SIZE * CANVAS_SIZE);
+                const matches = (idx) => {
+                    if (visited[idx]) return false;
+                    const o = idx * 4;
+                    return (
+                        Math.abs(data[o] - tr) <= FILL_TOLERANCE &&
+                        Math.abs(data[o + 1] - tg) <= FILL_TOLERANCE &&
+                        Math.abs(data[o + 2] - tb) <= FILL_TOLERANCE
+                    );
+                };
+
+                const stack = [sx, sy];
+                while (stack.length > 0) {
+                    const y = stack.pop();
+                    let x = stack.pop();
+                    let rowStart = y * CANVAS_SIZE;
+
+                    while (x >= 0 && matches(rowStart + x)) x--;
+                    x++;
+
+                    let spanAbove = false;
+                    let spanBelow = false;
+
+                    while (x < CANVAS_SIZE && matches(rowStart + x)) {
+                        const idx = rowStart + x;
+                        visited[idx] = 1;
+                        const o = idx * 4;
+                        data[o] = fr;
+                        data[o + 1] = fg;
+                        data[o + 2] = fb;
+                        data[o + 3] = 255;
+
+                        if (y > 0) {
+                            const upMatch = matches(idx - CANVAS_SIZE);
+                            if (!spanAbove && upMatch) {
+                                stack.push(x, y - 1);
+                                spanAbove = true;
+                            } else if (spanAbove && !upMatch) {
+                                spanAbove = false;
+                            }
+                        }
+
+                        if (y < CANVAS_SIZE - 1) {
+                            const downMatch = matches(idx + CANVAS_SIZE);
+                            if (!spanBelow && downMatch) {
+                                stack.push(x, y + 1);
+                                spanBelow = true;
+                            } else if (spanBelow && !downMatch) {
+                                spanBelow = false;
+                            }
+                        }
+                        x++;
+                    }
+                }
+
+                targetCtx.putImageData(img, 0, 0);
+            }
+
+            function renderOp(targetCtx, op) {
+                if (op.kind === 'stroke') {
+                    drawSmoothStroke(targetCtx, op.points, op.color, op.width, op.tool);
+                } else if (op.kind === 'shape') {
+                    drawShapeOp(targetCtx, op.shape, op.x0, op.y0, op.x1, op.y1, op.color, op.width, op.filled);
+                } else if (op.kind === 'fill') {
+                    floodFill(targetCtx, op.x, op.y, op.color);
+                }
+            }
+
+            function renderAllCommittedOps() {
+                clearCanvasSurface(ctx, true);
+                for (const op of committedOps) {
+                    renderOp(ctx, op);
+                }
+                if (isDrawing && (currentTool === 'pen' || currentTool === 'eraser') && currentPoints.length > 0) {
+                    drawSmoothStroke(ctx, currentPoints, currentColor, currentStroke, currentTool);
+                }
+            }
+
+            function renderPreviewLayer() {
+                clearCanvasSurface(pctx, false);
+                for (const live of remoteLiveStrokes.values()) {
+                    drawSmoothStroke(pctx, live.points, live.color, live.width, live.tool);
+                }
+                if (isDrawing && shapeStart && shapeCurrent && (currentTool === 'line' || currentTool === 'rect' || currentTool === 'circle')) {
+                    const snapped = getConstrainedEndPoint(shapeStart, shapeCurrent, currentTool, shiftHeld);
+                    drawShapeOp(pctx, currentTool, shapeStart[0], shapeStart[1], snapped[0], snapped[1], currentColor, currentStroke, shapeFilled);
+                }
+            }
+
+            function getConstrainedEndPoint(start, end, tool, constrain) {
+                if (!constrain) return end;
+                const dx = end[0] - start[0];
+                const dy = end[1] - start[1];
+                if (tool === 'line') {
+                    const angle = Math.atan2(dy, dx);
+                    const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+                    const dist = Math.hypot(dx, dy);
+                    return [
+                        Math.max(0, Math.min(CANVAS_SIZE, start[0] + Math.cos(snappedAngle) * dist)),
+                        Math.max(0, Math.min(CANVAS_SIZE, start[1] + Math.sin(snappedAngle) * dist))
+                    ];
+                }
+                const side = Math.max(Math.abs(dx), Math.abs(dy));
+                return [
+                    Math.max(0, Math.min(CANVAS_SIZE, start[0] + Math.sign(dx || 1) * side)),
+                    Math.max(0, Math.min(CANVAS_SIZE, start[1] + Math.sign(dy || 1) * side))
+                ];
+            }
+
+            clearCanvasSurface(ctx, true);
+
+            // =====================================================
+            // 6. POINTER INTERACTION & BATCHED LIVE STREAMING
+            // =====================================================
+            function getCanvasCoords(e) {
+                const rect = board.getBoundingClientRect();
+                const x = ((e.clientX - rect.left) / rect.width) * CANVAS_SIZE;
+                const y = ((e.clientY - rect.top) / rect.height) * CANVAS_SIZE;
+                return [
+                    Math.round(Math.max(0, Math.min(CANVAS_SIZE, x)) * 10) / 10,
+                    Math.round(Math.max(0, Math.min(CANVAS_SIZE, y)) * 10) / 10
+                ];
+            }
+
+            function flushChunkNow() {
+                if (chunkFlushTimer) {
+                    clearTimeout(chunkFlushTimer);
+                    chunkFlushTimer = null;
+                }
+                if (pendingChunkPoints.length === 0 || !currentOpId) return;
+                const batch = pendingChunkPoints.splice(0, 100);
+                sendWs({
+                    type: 'stroke_chunk',
+                    opId: currentOpId,
+                    tool: currentTool === 'eraser' ? 'eraser' : 'pen',
+                    color: currentColor,
+                    width: currentStroke,
+                    points: batch
+                });
+            }
+
+            function scheduleChunkFlush() {
+                if (!chunkFlushTimer) {
+                    chunkFlushTimer = setTimeout(flushChunkNow, CHUNK_INTERVAL_MS);
+                }
+            }
+
+            function drawIncrementalSegment(points, color, width, tool) {
+                const n = points.length;
+                if (n === 1) {
+                    drawSmoothStroke(ctx, points, color, width, tool);
+                    return;
+                }
+                if (n === 2) {
+                    drawSmoothStroke(ctx, points, color, width, tool);
+                    return;
+                }
+                const drawColor = tool === 'eraser' ? '#ffffff' : color;
+                const drawWidth = tool === 'eraser' ? Math.max(width * 2.2, 8) : width;
+                const p0 = points[n - 3];
+                const p1 = points[n - 2];
+                const p2 = points[n - 1];
+                const prevMidX = (p0[0] + p1[0]) / 2;
+                const prevMidY = (p0[1] + p1[1]) / 2;
+                const currMidX = (p1[0] + p2[0]) / 2;
+                const currMidY = (p1[1] + p2[1]) / 2;
+
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = drawColor;
+                ctx.lineWidth = drawWidth;
+                ctx.beginPath();
+                ctx.moveTo(n === 3 ? p0[0] : prevMidX, n === 3 ? p0[1] : prevMidY);
+                ctx.quadraticCurveTo(p1[0], p1[1], currMidX, currMidY);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            board.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                e.preventDefault();
+                unlockRemoteAudioPlayback();
+
+                const pt = getCanvasCoords(e);
+
+                if (currentTool === 'fill') {
+                    const op = {
+                        kind: 'fill',
+                        opId: generateId('fill'),
+                        clientId,
+                        color: currentColor,
+                        x: Math.floor(Math.min(CANVAS_SIZE - 1, pt[0])),
+                        y: Math.floor(Math.min(CANVAS_SIZE - 1, pt[1]))
+                    };
+                    committedOps.push(op);
+                    renderOp(ctx, op);
+                    sendWs({ type: 'op_commit', op });
+                    return;
+                }
+
+                isDrawing = true;
+                activePointerId = e.pointerId;
+                currentOpId = generateId('op');
+                board.setPointerCapture(e.pointerId);
+
+                if (currentTool === 'pen' || currentTool === 'eraser') {
+                    currentPoints = [pt];
+                    pendingChunkPoints = [pt];
+                    drawIncrementalSegment(currentPoints, currentColor, currentStroke, currentTool);
+                    scheduleChunkFlush();
+                } else {
+                    shapeStart = pt;
+                    shapeCurrent = pt;
+                    renderPreviewLayer();
+                }
+            });
+
+            board.addEventListener('pointermove', (e) => {
+                if (!isDrawing || e.pointerId !== activePointerId) return;
+                e.preventDefault();
+                const pt = getCanvasCoords(e);
+
+                if (currentTool === 'pen' || currentTool === 'eraser') {
+                    const prev = currentPoints[currentPoints.length - 1];
+                    if (prev && Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) < 1.2) return;
+                    currentPoints.push(pt);
+                    pendingChunkPoints.push(pt);
+                    drawIncrementalSegment(currentPoints, currentColor, currentStroke, currentTool);
+                    if (pendingChunkPoints.length >= 16) flushChunkNow();
+                    else scheduleChunkFlush();
+                } else {
+                    shapeCurrent = pt;
+                    renderPreviewLayer();
+                }
+            });
+
+            function finishDrawing(e) {
+                if (!isDrawing || (e && e.pointerId !== activePointerId)) return;
+                isDrawing = false;
+                if (activePointerId !== null) {
+                    try { board.releasePointerCapture(activePointerId); } catch {}
+                }
+                activePointerId = null;
+
+                if (currentTool === 'pen' || currentTool === 'eraser') {
+                    flushChunkNow();
+                    if (currentPoints.length >= 2) {
+                        const last = currentPoints[currentPoints.length - 1];
+                        const prev = currentPoints[currentPoints.length - 2];
+                        drawSmoothStroke(ctx, [prev, last], currentColor, currentStroke, currentTool);
+                    }
+                    const op = {
+                        kind: 'stroke',
+                        opId: currentOpId,
+                        clientId,
+                        tool: currentTool,
+                        color: currentColor,
+                        width: currentStroke,
+                        points: currentPoints
+                    };
+                    committedOps.push(op);
+                    sendWs({ type: 'op_commit', op });
+                    currentPoints = [];
+                    pendingChunkPoints = [];
+                } else if (shapeStart && shapeCurrent) {
+                    const endPt = getConstrainedEndPoint(shapeStart, shapeCurrent, currentTool, shiftHeld);
+                    const op = {
+                        kind: 'shape',
+                        opId: currentOpId,
+                        clientId,
+                        shape: currentTool,
+                        color: currentColor,
+                        width: currentStroke,
+                        filled: shapeFilled,
+                        x0: shapeStart[0],
+                        y0: shapeStart[1],
+                        x1: endPt[0],
+                        y1: endPt[1]
+                    };
+                    shapeStart = null;
+                    shapeCurrent = null;
+                    committedOps.push(op);
+                    renderOp(ctx, op);
+                    renderPreviewLayer();
+                    sendWs({ type: 'op_commit', op });
+                }
+
+                currentOpId = null;
+            }
+
+            board.addEventListener('pointerup', finishDrawing);
+            board.addEventListener('pointercancel', finishDrawing);
+
+            // =====================================================
+            // 7. WEBRTC AUDIO CHAT (POLITE-PEER P2P MESH)
+            // =====================================================
+            const peers = new Map(); // remotePeerId -> { pc, makingOffer, ignoreOffer, iceQueue, micOn, restarted }
+            let localStream = null;
+            let isMicOn = false;
+            let isSpeakerOn = true;
+
+            function updateVoiceSummary() {
+                let activeMics = isMicOn ? 1 : 0;
+                for (const p of peers.values()) {
+                    if (p.micOn) activeMics++;
+                }
+                voiceSummaryEl.textContent = activeMics > 0 ? `🎙 ${activeMics} live` : '';
+            }
+
+            function unlockRemoteAudioPlayback() {
+                document.querySelectorAll('audio.remote-audio').forEach((audioEl) => {
+                    audioEl.muted = !isSpeakerOn;
+                    if (audioEl.paused && audioEl.srcObject) {
+                        audioEl.play().catch(() => {});
+                    }
+                });
+            }
+
+            window.addEventListener('pointerdown', unlockRemoteAudioPlayback, { passive: true });
+
+            function attachMicTrack(pc) {
+                if (!localStream) return;
+                const track = localStream.getAudioTracks()[0];
+                if (!track) return;
+                const audioSender = pc.getSenders().find((s) => (s.track && s.track.kind === 'audio') || !s.track);
+                if (audioSender) {
+                    audioSender.replaceTrack(track).catch(() => {});
+                } else {
+                    pc.addTrack(track, localStream);
+                }
+            }
+
+            micBtn.addEventListener('click', async () => {
+                unlockRemoteAudioPlayback();
+                if (!localStream) {
+                    try {
+                        localStream = await navigator.mediaDevices.getUserMedia({
+                            audio: {
+                                echoCancellation: true,
+                                noiseSuppression: true,
+                                autoGainControl: true
+                            }
+                        });
+                    } catch {
+                        showToast('Microphone permission denied');
+                        return;
+                    }
+                }
+
+                isMicOn = !isMicOn;
+                const track = localStream.getAudioTracks()[0];
+                if (track) track.enabled = isMicOn;
+
+                micBtn.classList.toggle('active-green', isMicOn);
+                micIconOn.classList.toggle('hidden', !isMicOn);
+                micIconOff.classList.toggle('hidden', isMicOn);
+                micBtn.title = isMicOn ? 'Mute microphone (live)' : 'Toggle microphone (off)';
+
+                for (const entry of peers.values()) {
+                    attachMicTrack(entry.pc);
+                }
+                sendWs({ type: 'voice_state', micOn: isMicOn });
+                updateVoiceSummary();
+                showToast(isMicOn ? 'Microphone ON' : 'Microphone muted');
+            });
+
+            speakerBtn.addEventListener('click', () => {
+                isSpeakerOn = !isSpeakerOn;
+                speakerBtn.classList.toggle('muted-red', !isSpeakerOn);
+                speakerIconOn.classList.toggle('hidden', !isSpeakerOn);
+                speakerIconOff.classList.toggle('hidden', isSpeakerOn);
+                unlockRemoteAudioPlayback();
+                showToast(isSpeakerOn ? 'Speaker ON' : 'Speaker muted');
+            });
+
+            function removePeer(remotePeerId) {
+                const entry = peers.get(remotePeerId);
+                if (entry) {
+                    try { entry.pc.close(); } catch {}
+                    peers.delete(remotePeerId);
+                }
+                const audioEl = document.getElementById(`audio-${remotePeerId}`);
+                if (audioEl) audioEl.remove();
+                for (const key of Array.from(remoteLiveStrokes.keys())) {
+                    if (key.startsWith(`${remotePeerId}:`)) remoteLiveStrokes.delete(key);
+                }
+                renderPreviewLayer();
+                updateVoiceSummary();
+            }
+
+            function closeAllPeers() {
+                for (const id of Array.from(peers.keys())) removePeer(id);
+                remoteLiveStrokes.clear();
+                renderPreviewLayer();
+            }
+
+            function ensurePeer(remotePeerId, initialMicOn = false) {
+                if (peers.has(remotePeerId)) return peers.get(remotePeerId);
+
+                const pc = new RTCPeerConnection(ICE_SERVERS);
+                const isPolite = (roomState.peerId || '') < remotePeerId;
+                const entry = {
+                    pc,
+                    isPolite,
+                    makingOffer: false,
+                    ignoreOffer: false,
+                    iceQueue: [],
+                    micOn: initialMicOn,
+                    restarted: false
+                };
+                peers.set(remotePeerId, entry);
+
+                // Pre-allocate bidirectional audio transceiver so mic toggles need zero renegotiation
+                if (!isPolite) {
+                    pc.addTransceiver('audio', { direction: 'sendrecv' });
+                    if (localStream) attachMicTrack(pc);
+                }
+
+                pc.onicecandidate = (event) => {
+                    if (event.candidate) {
+                        sendWs({
+                            type: 'voice_signal',
+                            targetPeerId: remotePeerId,
+                            signal: { type: 'candidate', candidate: event.candidate }
+                        });
+                    }
+                };
+
+                pc.oniceconnectionstatechange = async () => {
+                    if (pc.iceConnectionState === 'failed' && !isPolite && !entry.restarted) {
+                        entry.restarted = true;
+                        try {
+                            entry.makingOffer = true;
+                            const offer = await pc.createOffer({ iceRestart: true });
+                            await pc.setLocalDescription(offer);
+                            sendWs({
+                                type: 'voice_signal',
+                                targetPeerId: remotePeerId,
+                                signal: pc.localDescription
+                            });
+                        } catch {
+                            // Ignore transient restart error
+                        } finally {
+                            entry.makingOffer = false;
+                        }
+                    } else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+                        entry.restarted = false;
+                    }
+                };
+
+                pc.ontrack = (event) => {
+                    let audioEl = document.getElementById(`audio-${remotePeerId}`);
+                    if (!audioEl) {
+                        audioEl = document.createElement('audio');
+                        audioEl.id = `audio-${remotePeerId}`;
+                        audioEl.className = 'remote-audio';
+                        audioEl.autoplay = true;
+                        audioEl.playsInline = true;
+                        audioEl.muted = !isSpeakerOn;
+                        document.body.appendChild(audioEl);
+                    }
+                    const stream = (event.streams && event.streams[0]) || new MediaStream([event.track]);
+                    if (audioEl.srcObject !== stream) {
+                        audioEl.srcObject = stream;
+                        audioEl.play().catch(() => {});
+                    }
+                };
+
+                // Impolite peer initiates offer immediately
+                if (!isPolite) {
+                    (async () => {
+                        try {
+                            entry.makingOffer = true;
+                            const offer = await pc.createOffer();
+                            await pc.setLocalDescription(offer);
+                            sendWs({
+                                type: 'voice_signal',
+                                targetPeerId: remotePeerId,
+                                signal: pc.localDescription
+                            });
+                        } catch {
+                            // Handled on reconnect
+                        } finally {
+                            entry.makingOffer = false;
+                        }
+                    })();
+                }
+
+                updateVoiceSummary();
+                return entry;
+            }
+
+            async function handleVoiceSignal(senderPeerId, signal) {
+                if (!senderPeerId || !signal) return;
+                const entry = ensurePeer(senderPeerId, false);
+                const { pc, isPolite } = entry;
+
+                try {
+                    if (signal.type === 'offer' || signal.type === 'answer') {
+                        const offerCollision =
+                            signal.type === 'offer' &&
+                            (entry.makingOffer || pc.signalingState !== 'stable');
+                        entry.ignoreOffer = !isPolite && offerCollision;
+                        if (entry.ignoreOffer) return;
+
+                        if (offerCollision) {
+                            await Promise.all([
+                                pc.setLocalDescription({ type: 'rollback' }),
+                                pc.setRemoteDescription(new RTCSessionDescription(signal))
+                            ]);
+                        } else {
+                            await pc.setRemoteDescription(new RTCSessionDescription(signal));
+                        }
+
+                        if (signal.type === 'offer') {
+                            pc.getTransceivers().forEach((t) => {
+                                if (t.receiver && t.receiver.track && t.receiver.track.kind === 'audio') {
+                                    t.direction = 'sendrecv';
+                                }
+                            });
+                            if (localStream) attachMicTrack(pc);
+                            const answer = await pc.createAnswer();
+                            await pc.setLocalDescription(answer);
+                            sendWs({
+                                type: 'voice_signal',
+                                targetPeerId: senderPeerId,
+                                signal: pc.localDescription
+                            });
+                        }
+
+                        while (entry.iceQueue.length > 0) {
+                            const cand = entry.iceQueue.shift();
+                            await pc.addIceCandidate(new RTCIceCandidate(cand));
+                        }
+                    } else if (signal.type === 'candidate' && signal.candidate) {
+                        if (pc.remoteDescription && pc.remoteDescription.type) {
+                            await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+                        } else {
+                            entry.iceQueue.push(signal.candidate);
+                        }
+                    }
+                } catch {
+                    // Ignore out-of-order signaling after peer close
+                }
+            }
+
+            // =====================================================
+            // 8. WEBSOCKET CONNECTION & MESSAGE HANDLING
+            // =====================================================
+            function sendWs(payload) {
+                if (socket && socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify(payload));
+                }
+            }
+
+            function stopTimers() {
+                if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+                if (keepaliveTimer) { clearInterval(keepaliveTimer); keepaliveTimer = null; }
+            }
+
+            function switchRoom(nextState) {
+                roomState = {
+                    ...roomState,
+                    ...nextState,
+                    isCreator: false,
+                    isAdmin: false,
+                    peerId: null,
+                    onlineCount: 0
+                };
+                committedOps = [];
+                clearCanvasSurface(ctx, true);
+                closeAllPeers();
+                updateRoomUI();
+                connectWebSocket();
+            }
+
+            function connectWebSocket() {
+                stopTimers();
+                if (socket) {
+                    intentionalClose = true;
+                    try { socket.close(1000, 'switch'); } catch {}
+                    socket = null;
+                }
+                intentionalClose = false;
+                updateStatusUI(false, '● Connecting...');
+
+                const wsUrl = `${getWsBaseUrl()}?room=${encodeURIComponent(roomState.room)}`;
+                const ws = new WebSocket(wsUrl);
+                socket = ws;
+
+                ws.onopen = () => {
+                    if (socket !== ws) return;
+                    reconnectAttempts = 0;
+
+                    const joinPayload = { type: 'join', clientId };
+                    if (roomState.isPrivate) {
+                        joinPayload.action = roomState.inviteToken ? 'join' : roomState.action;
+                        if (roomState.inviteToken) joinPayload.invite = roomState.inviteToken;
+                        else joinPayload.password = roomState.password;
+                    }
+                    ws.send(JSON.stringify(joinPayload));
+
+                    keepaliveTimer = setInterval(() => {
+                        if (ws.readyState === WebSocket.OPEN) {
+                            ws.send('ping');
+                        }
+                    }, KEEPALIVE_MS);
+                };
+
+                ws.onmessage = (event) => {
+                    if (socket !== ws || typeof event.data !== 'string' || event.data === 'pong') return;
+                    let data;
+                    try { data = JSON.parse(event.data); } catch { return; }
+
+                    switch (data.type) {
+                        case 'joined': {
+                            roomState.room = data.room;
+                            roomState.isPrivate = Boolean(data.isPrivate);
+                            roomState.inviteToken = data.inviteToken || '';
+                            roomState.action = 'join'; // Subsequent reconnects join existing room
+                            roomState.isCreator = Boolean(data.isCreator);
+                            roomState.isAdmin = Boolean(data.isAdmin);
+                            roomState.peerId = data.peerId;
+                            roomState.onlineCount = data.onlineCount || 1;
+                            lastConnectedRoomState = {
+                                room: roomState.room,
+                                isPrivate: roomState.isPrivate,
+                                action: 'join',
+                                password: roomState.password,
+                                inviteToken: roomState.inviteToken
+                            };
+
+                            closeRoomsModal();
+                            updateRoomUI();
+                            updateStatusUI(true);
+
+                            // Clean sensitive invite hash from URL bar once joined
+                            if (window.location.hash.includes('invite=')) {
+                                history.replaceState(null, '', window.location.pathname + window.location.search);
+                            }
+
+                            if (isMicOn) sendWs({ type: 'voice_state', micOn: true });
+                            if (Array.isArray(data.peers)) {
+                                data.peers.forEach((p) => ensurePeer(p.peerId, Boolean(p.micOn)));
+                            }
+                            break;
+                        }
+
+                        case 'auth_error': {
+                            roomModalError.textContent = data.message || 'Unable to enter room.';
+                            if (data.code === 'ROOM_NOT_FOUND' && !roomsModal.classList.contains('hidden')) {
+                                // Show error inside open modal
+                            } else if (data.code === 'ROOM_NOT_FOUND') {
+                                showToast('Private room expired — returned to Public room');
+                                switchRoom({ room: 'public', isPrivate: false, action: 'join', password: '', inviteToken: '' });
+                                return;
+                            } else {
+                                openRoomsModal(roomState.action === 'create' ? 'create' : 'join', data.message || 'Authentication failed.');
+                            }
+                            intentionalClose = true;
+                            try { ws.close(1000, 'auth_error'); } catch {}
+                            break;
+                        }
+
+                        case 'sync': {
+                            committedOps = Array.isArray(data.ops) ? data.ops : [];
+                            renderAllCommittedOps();
+                            break;
+                        }
+
+                        case 'stroke_chunk': {
+                            const key = `${data.peerId}:${data.opId}`;
+                            let live = remoteLiveStrokes.get(key);
+                            if (!live) {
+                                live = {
+                                    tool: data.tool,
+                                    color: data.color,
+                                    width: data.width,
+                                    points: []
+                                };
+                                remoteLiveStrokes.set(key, live);
+                            }
+                            if (Array.isArray(data.points)) {
+                                live.points.push(...data.points);
+                            }
+                            renderPreviewLayer();
+                            break;
+                        }
+
+                        case 'op_commit': {
+                            if (data.op) {
+                                const key = `${data.peerId}:${data.op.opId}`;
+                                remoteLiveStrokes.delete(key);
+                                committedOps.push(data.op);
+                                renderOp(ctx, data.op);
+                                renderPreviewLayer();
+                            }
+                            break;
+                        }
+
+                        case 'peer_joined': {
+                            if (typeof data.onlineCount === 'number') {
+                                roomState.onlineCount = data.onlineCount;
+                                updateStatusUI(true);
+                            }
+                            if (data.peer && data.peer.peerId) {
+                                ensurePeer(data.peer.peerId, Boolean(data.peer.micOn));
+                            }
+                            break;
+                        }
+
+                        case 'peer_left': {
+                            if (typeof data.onlineCount === 'number') {
+                                roomState.onlineCount = data.onlineCount;
+                                updateStatusUI(true);
+                            }
+                            if (data.peerId) removePeer(data.peerId);
+                            break;
+                        }
+
+                        case 'voice_state': {
+                            const entry = peers.get(data.peerId);
+                            if (entry) {
+                                entry.micOn = Boolean(data.micOn);
+                                updateVoiceSummary();
+                            }
+                            break;
+                        }
+
+                        case 'voice_signal': {
+                            handleVoiceSignal(data.senderPeerId, data.signal);
+                            break;
+                        }
+
+                        case 'admin_granted': {
+                            roomState.isAdmin = true;
+                            updateRoomUI();
+                            showToast('Admin privileges granted');
+                            break;
+                        }
+
+                        case 'admin_denied': {
+                            showToast('Admin access denied');
+                            break;
+                        }
+                    }
+                };
+
+                ws.onclose = () => {
+                    if (socket !== ws) return;
+                    stopTimers();
+                    closeAllPeers();
+                    if (intentionalClose) return;
+
+                    reconnectAttempts++;
+                    const delay = Math.min(8000, 1200 * Math.pow(1.4, reconnectAttempts - 1));
+                    updateStatusUI(false, '● Disconnected (Retrying...)');
+                    reconnectTimer = setTimeout(connectWebSocket, delay);
+                };
+            }
+
+            // =====================================================
+            // 9. BOOTSTRAP (CHECK SHARE LINK HASH)
+            // =====================================================
+            function parseInitialRoomFromHash() {
+                const hash = window.location.hash.replace(/^#/, '');
+                if (!hash) return null;
+                const params = new URLSearchParams(hash);
+                const rawRoom = params.get('room');
+                const invite = params.get('invite') || '';
+                if (!rawRoom) return null;
+                const slug = normalizeRoomInput(rawRoom);
+                if (!slug || slug === 'public' || slug === 'global-room') return null;
+                return { room: slug, invite };
+            }
+
+            const hashRoom = parseInitialRoomFromHash();
+            if (hashRoom && hashRoom.invite) {
+                roomState = {
+                    ...roomState,
+                    room: hashRoom.room,
+                    isPrivate: true,
+                    action: 'join',
+                    inviteToken: hashRoom.invite,
+                    password: ''
+                };
+            }
+
+            window.addEventListener('hashchange', () => {
+                const nextHashRoom = parseInitialRoomFromHash();
+                if (nextHashRoom && nextHashRoom.invite) {
+                    switchRoom({
+                        room: nextHashRoom.room,
+                        isPrivate: true,
+                        action: 'join',
+                        inviteToken: nextHashRoom.invite,
+                        password: ''
                     });
-                } 
-                else if (data.type === 'draw') {
-                    drawLine(data.x0, data.y0, data.x1, data.y1, data.color, data.width, false);
                 }
-            };
-        }
-        connectWebSocket();
+            });
 
-        // --- 5. CANVAS DRAWING LOGIC ---
-        const canvas = document.getElementById('board');
-        const ctx = canvas.getContext('2d');
-        
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        let isDrawing = false;
-        let lastX = 0;
-        let lastY = 0;
-
-        function getMousePos(e) {
-            const rect = canvas.getBoundingClientRect();
-            let clientX = e.clientX;
-            let clientY = e.clientY;
-
-            if (e.touches && e.touches.length > 0) {
-                clientX = e.touches[0].clientX;
-                clientY = e.touches[0].clientY;
-            }
-
-            const scaleX = canvas.width / rect.width;
-            const scaleY = canvas.height / rect.height;
-
-            return {
-                x: (clientX - rect.left) * scaleX,
-                y: (clientY - rect.top) * scaleY
-            };
-        }
-
-        // Generates a random string to identify one continuous drawing motion
-        function generateStrokeId() {
-            return Math.random().toString(36).substring(2, 9);
-        }
-
-        function drawLine(x0, y0, x1, y1, color, width, emit) {
-            ctx.beginPath();
-            ctx.moveTo(x0, y0);
-            ctx.lineTo(x1, y1);
-            ctx.strokeStyle = color;
-            ctx.lineWidth = width;
-            ctx.stroke();
-            ctx.closePath();
-
-            if (!emit || !socket || socket.readyState !== WebSocket.OPEN) return;
-
-            const drawData = {
-                type: 'draw',
-                x0: x0, y0: y0, x1: x1, y1: y1,
-                color: color,
-                width: width,
-                strokeId: currentStrokeId // Attach stroke ID to payload
-            };
-            socket.send(JSON.stringify(drawData));
-        }
-
-        function startDrawing(e) {
-            e.preventDefault();
-            isDrawing = true;
-            // Generate a fresh ID for this new stroke motion
-            currentStrokeId = generateStrokeId();
-            
-            const pos = getMousePos(e);
-            lastX = pos.x;
-            lastY = pos.y;
-            
-            drawLine(lastX, lastY, lastX, lastY, currentColor, currentStroke, true);
-        }
-
-        function continueDrawing(e) {
-            e.preventDefault();
-            if (!isDrawing) return;
-            const pos = getMousePos(e);
-            drawLine(lastX, lastY, pos.x, pos.y, currentColor, currentStroke, true);
-            lastX = pos.x;
-            lastY = pos.y;
-        }
-
-        function stopDrawing(e) {
-            e.preventDefault();
-            isDrawing = false;
-        }
-
-        canvas.addEventListener('mousedown', startDrawing);
-        canvas.addEventListener('mousemove', continueDrawing);
-        canvas.addEventListener('mouseup', stopDrawing);
-        canvas.addEventListener('mouseout', stopDrawing);
-
-        canvas.addEventListener('touchstart', startDrawing, { passive: false });
-        canvas.addEventListener('touchmove', continueDrawing, { passive: false });
-        canvas.addEventListener('touchend', stopDrawing, { passive: false });
-        canvas.addEventListener('touchcancel', stopDrawing, { passive: false });
-
+            updateRoomUI();
+            connectWebSocket();
+        })();
     </script>
 </body>
 </html>
