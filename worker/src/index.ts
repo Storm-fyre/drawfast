@@ -3,6 +3,8 @@ import { DrawRoom } from "./room.ts";
 
 export { DrawRoom };
 
+const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#5ac8fa"/><stop offset="50%" stop-color="#4c8dff"/><stop offset="100%" stop-color="#a855f7"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="15" fill="#1c1f2e" stroke="#353b57" stroke-width="2.5"/><path d="M11 49 C16 49 18 45 22 44 C31 42 37 51 53 47" stroke="url(#g)" stroke-width="6.5" stroke-linecap="round" fill="none"/><path d="M13 24 L25 24" stroke="#5ac8fa" stroke-width="3.5" stroke-linecap="round"/><path d="M16 17 L24 17" stroke="#a855f7" stroke-width="3" stroke-linecap="round" opacity="0.85"/><path d="M44 12 L52 20 L31 41 L21 43 L23 33 Z" fill="#ffffff"/><path d="M40 16 L48 24" stroke="#4c8dff" stroke-width="3.5" stroke-linecap="round"/><path d="M21 43 L26 42 L22 38 Z" fill="#5ac8fa"/></svg>`;
+
 function normalizeRoomParam(raw: string | null): {
 	slug: string;
 	doName: string;
@@ -61,6 +63,18 @@ export default {
 					headers,
 				}),
 			);
+		}
+
+		if (
+			request.method === "GET" &&
+			(url.pathname === "/favicon.svg" || url.pathname === "/favicon.ico")
+		) {
+			return new Response(FAVICON_SVG, {
+				headers: {
+					"Content-Type": "image/svg+xml; charset=utf-8",
+					"Cache-Control": "public, max-age=86400",
+				},
+			});
 		}
 
 		if (

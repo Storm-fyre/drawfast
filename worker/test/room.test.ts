@@ -1,6 +1,12 @@
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, SELF } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vite-plus/test";
+import {
+	DRAWING_WIPE_DELAY_MS,
+	IDLE_CLOSE_CODE,
+	IDLE_TIMEOUT_MS,
+	PRIVATE_ROOM_DELETE_TOTAL_MS,
+} from "../src/room.ts";
 
 type JsonMsg = Record<string, unknown>;
 
@@ -349,5 +355,117 @@ describe("DrawFast Worker & DrawRoom Durable Object", () => {
 			"ROOM_NOT_FOUND",
 		);
 		afterDelete.ws.close(1000, "done");
+	});
+
+	it("supports host/admin undo_any sequentially and disconnects 10m-idle tabs then wipes after 1m", async () => {
+		expect(DRAWING_WIPE_DELAY_MS).toBe(60_000);
+		expect(PRIVATE_ROOM_DELETE_TOTAL_MS).toBe(300_000);
+		expect(IDLE_TIMEOUT_MS).toBe(600_000);
+
+		const roomName = "idle-undo-room";
+		const host = await openRoomSocket(roomName);
+		host.ws.send(
+			JSON.stringify({
+				type: "join",
+				action: "create",
+				password: "pw",
+				clientId: "host_u",
+			}),
+		);
+		const hostJoined = await host.q.nextOfType("joined");
+		const invite = hostJoined.inviteToken as string;
+		await host.q.nextOfType("sync");
+
+		const guest = await openRoomSocket(roomName);
+		guest.ws.send(
+			JSON.stringify({
+				type: "join",
+				action: "join",
+				invite,
+				clientId: "guest_u",
+			}),
+		);
+		await guest.q.nextOfType("joined");
+		await guest.q.nextOfType("sync");
+		await host.q.nextOfType("peer_joined");
+
+		// Host draws op1, guest draws op2
+		host.ws.send(
+			JSON.stringify({
+				type: "op_commit",
+				op: {
+					kind: "fill",
+					opId: "op1",
+					color: "#FFCC00",
+					x: 10,
+					y: 10,
+				},
+			}),
+		);
+		await guest.q.nextOfType("op_commit");
+
+		guest.ws.send(
+			JSON.stringify({
+				type: "op_commit",
+				op: {
+					kind: "fill",
+					opId: "op2",
+					color: "#007AFF",
+					x: 20,
+					y: 20,
+				},
+			}),
+		);
+		await host.q.nextOfType("op_commit");
+
+		// Guest cannot run undo_any (ignored)
+		guest.ws.send(JSON.stringify({ type: "undo_any" }));
+
+		// Host runs undo_any -> removes guest's op2 first!
+		host.ws.send(JSON.stringify({ type: "undo_any" }));
+		const sync1 = await host.q.nextOfType("sync");
+		expect((sync1.ops as JsonMsg[]).map((o) => o.opId)).toEqual(["op1"]);
+		await guest.q.nextOfType("sync");
+
+		// Track close event on idle sockets
+		const hostClosed = new Promise<number>((resolve) => {
+			host.ws.addEventListener("close", (e) => resolve(e.code));
+		});
+		const guestClosed = new Promise<number>((resolve) => {
+			guest.ws.addEventListener("close", (e) => resolve(e.code));
+		});
+
+		// Backdate both sockets beyond 10 min idle inside the Durable Object
+		const stub = env.DRAW_ROOM.getByName(`priv:${roomName}`);
+		await runInDurableObject(stub, async (_instance, state) => {
+			const past = Date.now() - IDLE_TIMEOUT_MS - 5_000;
+			for (const sock of state.getWebSockets()) {
+				const att = sock.deserializeAttachment() as Record<string, unknown>;
+				sock.serializeAttachment({ ...att, lastActivityAt: past });
+			}
+		});
+
+		// Alarm 1: idle sweep disconnects both inactive users with code 4000
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+		expect(await hostClosed).toBe(IDLE_CLOSE_CODE);
+		expect(await guestClosed).toBe(IDLE_CLOSE_CODE);
+
+		// Alarm 2: 1-minute empty-room drawing wipe removes op1
+		expect(await runDurableObjectAlarm(stub)).toBe(true);
+
+		// Rejoin to confirm drawing is wiped while private room still exists (< 5m)
+		const check = await openRoomSocket(roomName);
+		check.ws.send(
+			JSON.stringify({
+				type: "join",
+				action: "join",
+				password: "pw",
+				clientId: "host_u",
+			}),
+		);
+		await check.q.nextOfType("joined");
+		const checkSync = await check.q.nextOfType("sync");
+		expect(checkSync.ops).toEqual([]);
+		check.ws.close(1000, "done");
 	});
 });

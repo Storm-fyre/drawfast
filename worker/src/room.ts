@@ -1,9 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 
-export const DRAWING_WIPE_DELAY_MS = 30_000;
+export const DRAWING_WIPE_DELAY_MS = 60_000;
 export const PRIVATE_ROOM_DELETE_TOTAL_MS = 5 * 60_000;
 export const PRIVATE_ROOM_DELETE_REMAINING_MS =
 	PRIVATE_ROOM_DELETE_TOTAL_MS - DRAWING_WIPE_DELAY_MS;
+export const IDLE_TIMEOUT_MS = 10 * 60_000;
+export const IDLE_CLOSE_CODE = 4000;
+
+const UNAUTH_TIMEOUT_MS = 60_000;
 
 const MAX_OPS = 2000;
 const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -56,6 +60,7 @@ interface SocketAttachment {
 	isCreator: boolean;
 	isAdmin: boolean;
 	micOn: boolean;
+	lastActivityAt: number;
 }
 
 interface PeerInfo {
@@ -227,6 +232,7 @@ export class DrawRoom extends DurableObject<Env> {
 			isCreator: false,
 			isAdmin: false,
 			micOn: false,
+			lastActivityAt: Date.now(),
 		};
 
 		this.ctx.acceptWebSocket(server);
@@ -337,19 +343,56 @@ export class DrawRoom extends DurableObject<Env> {
 		return timingSafeStringEqual(candidate, secret);
 	}
 
-	private async cancelCleanupAlarm(): Promise<void> {
-		this.setMeta("cleanup_stage", "none");
-		await this.ctx.storage.deleteAlarm();
+	private async scheduleIdleAlarmFor(
+		sockets: Array<{ ws: WebSocket; att: SocketAttachment }>,
+		force = false,
+	): Promise<void> {
+		let earliestDue: number | null = null;
+		for (const { att } of sockets) {
+			if (att.micOn) continue;
+			const due = att.lastActivityAt + IDLE_TIMEOUT_MS;
+			if (earliestDue === null || due < earliestDue) {
+				earliestDue = due;
+			}
+		}
+
+		if (earliestDue === null) {
+			await this.ctx.storage.deleteAlarm();
+			return;
+		}
+
+		const now = Date.now();
+		const target = Math.max(now + 1_000, earliestDue);
+		if (!force) {
+			const existing = await this.ctx.storage.getAlarm();
+			if (existing !== null && existing > now && existing <= target + 5_000) {
+				return;
+			}
+		}
+		await this.ctx.storage.setAlarm(target);
 	}
 
-	private async scheduleCleanupIfEmpty(closingWs?: WebSocket): Promise<void> {
-		if (this.getAuthenticatedSockets(closingWs).length > 0) return;
+	private async scheduleEmptyRoomCleanup(): Promise<void> {
 		const isPrivateCreated =
 			this.getMeta("kind") === "private" && this.getMeta("created_at") !== null;
-		if (!this.hasOps() && !isPrivateCreated) return;
+		if (!this.hasOps() && !isPrivateCreated) {
+			this.setMeta("cleanup_stage", "none");
+			await this.ctx.storage.deleteAlarm();
+			return;
+		}
 
 		this.setMeta("cleanup_stage", "wipe_drawings");
 		await this.ctx.storage.setAlarm(Date.now() + DRAWING_WIPE_DELAY_MS);
+	}
+
+	private async syncRoomAlarm(exclude?: WebSocket, forceIdle = false): Promise<void> {
+		const active = this.getAuthenticatedSockets(exclude);
+		if (active.length > 0) {
+			this.setMeta("cleanup_stage", "none");
+			await this.scheduleIdleAlarmFor(active, forceIdle);
+		} else {
+			await this.scheduleEmptyRoomCleanup();
+		}
 	}
 
 	private parseCommitOp(raw: unknown, clientId: string): DrawOp | null {
@@ -429,9 +472,10 @@ export class DrawRoom extends DurableObject<Env> {
 			const wasAuthenticated = att.authenticated;
 			att.authenticated = true;
 			att.clientId = clientId;
+			att.lastActivityAt = Date.now();
 			this.setAttachment(ws, att);
 			this.setMeta("kind", "public");
-			await this.cancelCleanupAlarm();
+			await this.syncRoomAlarm(undefined, true);
 
 			const otherPeers = this.getPeers(ws);
 			this.sendJson(ws, {
@@ -495,13 +539,14 @@ export class DrawRoom extends DurableObject<Env> {
 			this.setMeta("invite_token", inviteToken);
 			this.setMeta("creator_id", clientId);
 			this.setMeta("created_at", String(Date.now()));
-			await this.cancelCleanupAlarm();
 
 			const wasAuthenticated = att.authenticated;
 			att.authenticated = true;
 			att.clientId = clientId;
 			att.isCreator = true;
+			att.lastActivityAt = Date.now();
 			this.setAttachment(ws, att);
+			await this.syncRoomAlarm(undefined, true);
 
 			const otherPeers = this.getPeers(ws);
 			this.sendJson(ws, {
@@ -562,13 +607,13 @@ export class DrawRoom extends DurableObject<Env> {
 			return;
 		}
 
-		await this.cancelCleanupAlarm();
-
 		const wasAuthenticated = att.authenticated;
 		att.authenticated = true;
 		att.clientId = clientId;
 		att.isCreator = this.getMeta("creator_id") === clientId;
+		att.lastActivityAt = Date.now();
 		this.setAttachment(ws, att);
+		await this.syncRoomAlarm(undefined, true);
 
 		const otherPeers = this.getPeers(ws);
 		this.sendJson(ws, {
@@ -631,6 +676,11 @@ export class DrawRoom extends DurableObject<Env> {
 				message: "Join the room before sending messages.",
 			});
 			return;
+		}
+
+		if (data.type !== "voice_signal") {
+			att.lastActivityAt = Date.now();
+			this.setAttachment(ws, att);
 		}
 
 		switch (data.type) {
@@ -705,6 +755,23 @@ export class DrawRoom extends DurableObject<Env> {
 				return;
 			}
 
+			case "undo_any": {
+				const allowed =
+					(att.isPrivate && att.isCreator) ||
+					att.isAdmin ||
+					(await this.isValidAdminPassword(data.password));
+				if (!allowed) return;
+
+				const latest = this.ctx.storage.sql
+					.exec<SeqRow>("SELECT seq FROM ops ORDER BY seq DESC LIMIT 1")
+					.toArray();
+				if (latest.length === 0) return;
+
+				this.ctx.storage.sql.exec("DELETE FROM ops WHERE seq = ?", latest[0].seq);
+				this.broadcast({ type: "sync", ops: this.loadAllOps() });
+				return;
+			}
+
 			case "clear_mine": {
 				this.ctx.storage.sql.exec(
 					"DELETE FROM ops WHERE client_id = ?",
@@ -755,6 +822,7 @@ export class DrawRoom extends DurableObject<Env> {
 			case "voice_state": {
 				att.micOn = Boolean(data.micOn);
 				this.setAttachment(ws, att);
+				await this.syncRoomAlarm(undefined, true);
 				this.broadcast(
 					{
 						type: "voice_state",
@@ -793,6 +861,8 @@ export class DrawRoom extends DurableObject<Env> {
 	private async handleDisconnect(ws: WebSocket): Promise<void> {
 		const att = this.getAttachment(ws);
 		if (att?.authenticated) {
+			att.authenticated = false;
+			this.setAttachment(ws, att);
 			const remaining = this.getAuthenticatedSockets(ws);
 			this.broadcast(
 				{
@@ -802,7 +872,7 @@ export class DrawRoom extends DurableObject<Env> {
 				},
 				ws,
 			);
-			await this.scheduleCleanupIfEmpty(ws);
+			await this.syncRoomAlarm(ws, true);
 		}
 	}
 
@@ -835,8 +905,62 @@ export class DrawRoom extends DurableObject<Env> {
 	}
 
 	override async alarm(): Promise<void> {
-		if (this.getAuthenticatedSockets().length > 0) {
-			this.setMeta("cleanup_stage", "none");
+		const now = Date.now();
+
+		// Clean up any stale unauthenticated sockets
+		for (const ws of this.ctx.getWebSockets()) {
+			const att = this.getAttachment(ws);
+			if (att && !att.authenticated && now - att.lastActivityAt >= UNAUTH_TIMEOUT_MS) {
+				try {
+					ws.close(4001, "auth_timeout");
+				} catch {
+					// Already closed
+				}
+			}
+		}
+
+		const authSockets = this.getAuthenticatedSockets();
+		if (authSockets.length > 0) {
+			const kicked: Array<{ ws: WebSocket; att: SocketAttachment }> = [];
+			const remaining: Array<{ ws: WebSocket; att: SocketAttachment }> = [];
+
+			for (const entry of authSockets) {
+				if (
+					!entry.att.micOn &&
+					now - entry.att.lastActivityAt >= IDLE_TIMEOUT_MS
+				) {
+					kicked.push(entry);
+				} else {
+					remaining.push(entry);
+				}
+			}
+
+			for (const { ws, att } of kicked) {
+				att.authenticated = false;
+				this.setAttachment(ws, att);
+				try {
+					ws.close(IDLE_CLOSE_CODE, "idle_timeout");
+				} catch {
+					// Already closed
+				}
+			}
+
+			for (const { att } of kicked) {
+				for (const { ws: targetWs } of remaining) {
+					this.sendJson(targetWs, {
+						type: "peer_left",
+						peerId: att.peerId,
+						onlineCount: remaining.length,
+					});
+				}
+			}
+
+			if (remaining.length > 0) {
+				this.setMeta("cleanup_stage", "none");
+				await this.scheduleIdleAlarmFor(remaining, true);
+			} else {
+				await this.scheduleEmptyRoomCleanup();
+			}
 			return;
 		}
 
@@ -849,7 +973,7 @@ export class DrawRoom extends DurableObject<Env> {
 			if (isPrivateCreated) {
 				this.setMeta("cleanup_stage", "delete_room");
 				await this.ctx.storage.setAlarm(
-					Date.now() + PRIVATE_ROOM_DELETE_REMAINING_MS,
+					now + PRIVATE_ROOM_DELETE_REMAINING_MS,
 				);
 			} else {
 				this.setMeta("cleanup_stage", "none");

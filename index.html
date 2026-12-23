@@ -3,7 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#20222d">
     <title>DrawFast — Real-Time Drawing Board</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%235ac8fa'/%3E%3Cstop offset='50%25' stop-color='%234c8dff'/%3E%3Cstop offset='100%25' stop-color='%23a855f7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='60' height='60' rx='15' fill='%231c1f2e' stroke='%23353b57' stroke-width='2.5'/%3E%3Cpath d='M11 49 C16 49 18 45 22 44 C31 42 37 51 53 47' stroke='url(%23g)' stroke-width='6.5' stroke-linecap='round' fill='none'/%3E%3Cpath d='M13 24 L25 24' stroke='%235ac8fa' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M16 17 L24 17' stroke='%23a855f7' stroke-width='3' stroke-linecap='round' opacity='0.85'/%3E%3Cpath d='M44 12 L52 20 L31 41 L21 43 L23 33 Z' fill='%23ffffff'/%3E%3Cpath d='M40 16 L48 24' stroke='%234c8dff' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M21 43 L26 42 L22 38 Z' fill='%235ac8fa'/%3E%3C/svg%3E">
     <style>
         :root {
             --bg-color: #16171f;
@@ -410,6 +412,10 @@
             color: #4ade80;
         }
 
+        #status.idle {
+            color: #fbbf24;
+        }
+
         #voice-summary {
             color: #93c5fd;
             font-size: 11px;
@@ -423,18 +429,18 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 10px;
+            padding: 8px;
             overflow: hidden;
             container-type: size;
         }
 
         #canvas-stage {
             position: relative;
-            width: min(calc(100cqw - 20px), calc(100cqh - 20px));
-            height: min(calc(100cqw - 20px), calc(100cqh - 20px));
-            border-radius: 12px;
+            width: min(100cqw, 100cqh);
+            height: min(100cqw, 100cqh);
+            border-radius: 10px;
             overflow: hidden;
-            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
             background: var(--canvas-bg);
             touch-action: none;
         }
@@ -758,12 +764,12 @@
             }
 
             #canvas-wrapper {
-                padding: 20px;
+                padding: 12px;
             }
 
             #canvas-stage {
-                width: min(calc(100cqw - 40px), calc(100cqh - 40px));
-                height: min(calc(100cqw - 40px), calc(100cqh - 40px));
+                width: min(100cqw, 100cqh);
+                height: min(100cqw, 100cqh);
             }
         }
     </style>
@@ -841,13 +847,14 @@
                     <div id="size-actions-wrap">
                         <div id="stroke-picker"></div>
                         <div id="action-row">
-                            <button id="undo-btn" class="action-btn" title="Undo last drawing (Ctrl+Z)">Back</button>
-                            <button id="clear-btn" class="action-btn">Clear Mine</button>
+                            <button id="undo-btn" class="action-btn" title="Undo your last drawing (Ctrl+Z)">Back</button>
+                            <button id="clear-btn" class="action-btn" title="Clear your drawings">Clear</button>
                         </div>
                     </div>
                 </div>
 
                 <div id="admin-tools" class="tool-section">
+                    <button id="undo-any-btn" class="action-btn admin-btn" title="Undo the last drawing by anyone">Undo Last</button>
                     <button id="clear-all-btn" class="action-btn admin-btn">Clear All</button>
                     <button id="clear-except-me-btn" class="action-btn admin-btn">Clear Others</button>
                 </div>
@@ -911,7 +918,7 @@
             </form>
 
             <div class="modal-note">
-                Empty rooms wipe drawings after 30s. Empty private rooms auto-delete after 5 mins. Share links let friends join directly without typing the password.
+                Empty rooms wipe drawings after 1 min. Empty private rooms auto-delete after 5 mins. Inactive tabs disconnect after 10 mins. Share links let friends join directly without typing the password.
             </div>
         </div>
     </div>
@@ -929,6 +936,8 @@
             const DEFAULT_BACKEND_WS = 'wss://drawfast.storm-fyre.workers.dev/ws';
             const CHUNK_INTERVAL_MS = 30;
             const KEEPALIVE_MS = 25000;
+            const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+            const IDLE_CLOSE_CODE = 4000;
             const FILL_TOLERANCE = 32;
 
             const COLORS = [
@@ -1017,7 +1026,10 @@
             let socket = null;
             let reconnectTimer = null;
             let keepaliveTimer = null;
+            let idleCheckTimer = null;
             let intentionalClose = false;
+            let isIdleDisconnected = false;
+            let lastLocalActivityAt = Date.now();
             let reconnectAttempts = 0;
 
             // =====================================================
@@ -1028,6 +1040,7 @@
             const previewCanvas = document.getElementById('preview');
             const pctx = previewCanvas.getContext('2d');
 
+            const mainHeadingEl = document.getElementById('main-heading');
             const statusEl = document.getElementById('status');
             const voiceSummaryEl = document.getElementById('voice-summary');
             const roomsBtn = document.getElementById('rooms-btn');
@@ -1128,6 +1141,7 @@
 
             document.getElementById('undo-btn').addEventListener('click', () => sendWs({ type: 'undo' }));
             document.getElementById('clear-btn').addEventListener('click', () => sendWs({ type: 'clear_mine' }));
+            document.getElementById('undo-any-btn').addEventListener('click', () => sendWs({ type: 'undo_any' }));
             document.getElementById('clear-all-btn').addEventListener('click', () => sendWs({ type: 'clear_all' }));
             document.getElementById('clear-except-me-btn').addEventListener('click', () => sendWs({ type: 'clear_except_me' }));
 
@@ -1173,16 +1187,25 @@
                 if (e.key === 'Shift') shiftHeld = false;
             });
 
-            // Hidden Public Admin Unlock (7 quick taps on status)
-            const statusClicks = [];
-            statusEl.addEventListener('click', () => {
+            // Hidden Admin Unlock (6 quick taps on DrawFast title)
+            const headingClicks = [];
+            mainHeadingEl.addEventListener('click', () => {
                 const now = Date.now();
-                statusClicks.push(now);
-                while (statusClicks.length > 0 && now - statusClicks[0] > 2000) statusClicks.shift();
-                if (statusClicks.length >= 7) {
-                    statusClicks.length = 0;
+                headingClicks.push(now);
+                while (headingClicks.length > 0 && now - headingClicks[0] > 2000) headingClicks.shift();
+                if (headingClicks.length >= 6) {
+                    headingClicks.length = 0;
                     const pwd = prompt('Enter Admin Password:');
                     if (pwd) sendWs({ type: 'admin_auth', password: pwd });
+                }
+            });
+
+            // Reconnect immediately when tapping status after idle disconnect
+            statusEl.addEventListener('click', () => {
+                if (isIdleDisconnected || !socket || socket.readyState === WebSocket.CLOSED) {
+                    isIdleDisconnected = false;
+                    lastLocalActivityAt = Date.now();
+                    connectWebSocket();
                 }
             });
 
@@ -1301,14 +1324,17 @@
                 adminToolsEl.classList.toggle('visible', canModerate);
             }
 
-            function updateStatusUI(connected, labelOverride = null) {
+            function updateStatusUI(connected, labelOverride = null, isIdle = false) {
+                statusEl.classList.remove('connected', 'idle');
                 if (connected) {
                     const count = Math.max(1, roomState.onlineCount || 1);
                     statusEl.textContent = `● Connected · ${count} online`;
                     statusEl.classList.add('connected');
+                } else if (isIdle) {
+                    statusEl.textContent = labelOverride || '● Idle (Tap to reconnect)';
+                    statusEl.classList.add('idle');
                 } else {
                     statusEl.textContent = labelOverride || '● Reconnecting...';
-                    statusEl.classList.remove('connected');
                 }
             }
 
@@ -1599,6 +1625,11 @@
                 if (e.button !== 0 && e.pointerType === 'mouse') return;
                 e.preventDefault();
                 unlockRemoteAudioPlayback();
+                lastLocalActivityAt = Date.now();
+                if (isIdleDisconnected) {
+                    isIdleDisconnected = false;
+                    connectWebSocket();
+                }
 
                 const pt = getCanvasCoords(e);
 
@@ -1967,6 +1998,14 @@
             // 8. WEBSOCKET CONNECTION & MESSAGE HANDLING
             // =====================================================
             function sendWs(payload) {
+                if (payload && payload.type !== 'voice_signal') {
+                    lastLocalActivityAt = Date.now();
+                }
+                if (isIdleDisconnected) {
+                    isIdleDisconnected = false;
+                    connectWebSocket();
+                    return;
+                }
                 if (socket && socket.readyState === WebSocket.OPEN) {
                     socket.send(JSON.stringify(payload));
                 }
@@ -1975,6 +2014,16 @@
             function stopTimers() {
                 if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
                 if (keepaliveTimer) { clearInterval(keepaliveTimer); keepaliveTimer = null; }
+                if (idleCheckTimer) { clearInterval(idleCheckTimer); idleCheckTimer = null; }
+            }
+
+            function enterIdleDisconnect() {
+                if (isIdleDisconnected) return;
+                isIdleDisconnected = true;
+                stopTimers();
+                closeAllPeers();
+                updateStatusUI(false, '● Idle (Tap to reconnect)', true);
+                showToast('Disconnected due to inactivity — tap to reconnect');
             }
 
             function switchRoom(nextState) {
@@ -2001,6 +2050,8 @@
                     socket = null;
                 }
                 intentionalClose = false;
+                isIdleDisconnected = false;
+                lastLocalActivityAt = Date.now();
                 updateStatusUI(false, '● Connecting...');
 
                 const wsUrl = `${getWsBaseUrl()}?room=${encodeURIComponent(roomState.room)}`;
@@ -2024,6 +2075,18 @@
                             ws.send('ping');
                         }
                     }, KEEPALIVE_MS);
+
+                    idleCheckTimer = setInterval(() => {
+                        if (
+                            ws.readyState === WebSocket.OPEN &&
+                            !isMicOn &&
+                            Date.now() - lastLocalActivityAt >= IDLE_TIMEOUT_MS
+                        ) {
+                            intentionalClose = true;
+                            try { ws.close(IDLE_CLOSE_CODE, 'idle_timeout'); } catch {}
+                            enterIdleDisconnect();
+                        }
+                    }, 30000);
                 };
 
                 ws.onmessage = (event) => {
@@ -2165,10 +2228,14 @@
                     }
                 };
 
-                ws.onclose = () => {
+                ws.onclose = (event) => {
                     if (socket !== ws) return;
                     stopTimers();
                     closeAllPeers();
+                    if (event && (event.code === IDLE_CLOSE_CODE || event.reason === 'idle_timeout')) {
+                        enterIdleDisconnect();
+                        return;
+                    }
                     if (intentionalClose) return;
 
                     reconnectAttempts++;
